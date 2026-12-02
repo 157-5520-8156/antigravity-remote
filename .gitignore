@@ -1,0 +1,22 @@
+# Secrets & runtime state (never commit)
+auth.json
+state.json
+push-state.json
+*.log
+.env
+.env.*
+
+# Local scratch / descriptor dumps
+tools/
+
+# Unused draft art
+public/art/banner-leaves.png
+public/art/hero-studio.png
+public/art/hero-studio.webp
+public/art/stamp-meadow.webp
+public/art/window-sunlight.webp
+public/art/canopy-breeze.webp
+
+# OS & dependencies
+.DS_Store
+node_modules/
