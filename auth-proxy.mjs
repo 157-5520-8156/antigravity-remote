@@ -159,64 +159,70 @@ const LOGIN_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F8F9F6">
+<meta name="theme-color" content="#ECE6DA">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3">
-<title>Antigravity · 青笺验证</title>
+<title>Antigravity · 素笺验证</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
   body {
     min-height: 100dvh; display: grid; place-items: center; padding: 20px;
-    background: #F8F9F6; color: #1F2B24;
+    background: #ECE6DA; color: #272019;
     font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
     background-image:
-      radial-gradient(60% 42% at 92% 0%, rgba(120, 178, 142, 0.09), transparent 68%),
-      radial-gradient(50% 40% at 8% 100%, rgba(212, 198, 170, 0.12), transparent 68%);
+      radial-gradient(64% 46% at 94% 0%, rgba(222, 184, 135, 0.22), transparent 68%),
+      radial-gradient(52% 42% at 6% 100%, rgba(196, 154, 122, 0.14), transparent 70%);
   }
   .card {
     position: relative; overflow: hidden;
-    width: 100%; max-width: 364px; background: #FFFFFF; border: 1px solid rgba(28, 48, 36, 0.08);
+    width: 100%; max-width: 368px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FAF5EC 100%);
+    border: 1px solid rgba(58, 44, 30, 0.13);
     border-radius: 22px; padding: 14px 20px 24px;
-    box-shadow: 0 2px 8px rgba(24, 42, 31, 0.04), 0 16px 36px rgba(24, 42, 31, 0.06); text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px rgba(48, 35, 22, 0.08), 0 20px 42px -8px rgba(48, 35, 22, 0.12);
+    text-align: center;
   }
   .canopy {
-    position: relative; z-index: 1; height: 104px; border-radius: 14px; overflow: hidden; margin-bottom: 16px;
-    border: 1px solid rgba(28, 48, 36, 0.08); background: #DCE9E0;
+    position: relative; z-index: 1; height: 112px; border-radius: 14px; overflow: hidden; margin-bottom: 16px;
+    border: 1px solid rgba(58, 44, 30, 0.12); background: #EFE7D8;
   }
   .canopy img {
-    position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-fit: cover;
-    transform-origin: 24% 68%; animation: sway 11s ease-in-out infinite;
+    position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); object-fit: cover; object-position: right bottom;
+    animation: sway 16s ease-in-out infinite;
   }
-  @keyframes sway { 0%,100%{transform:scale(1.03) rotate(0)} 35%{transform:scale(1.055) translate(-3px,-1px) rotate(-.55deg)} 70%{transform:scale(1.045) translate(2px,1px) rotate(.4deg)} }
+  @keyframes sway { 0%,100%{transform:scale(1.02)} 50%{transform:scale(1.045) translate(-2px,-1px)} }
   h1, p.sub, form, .err { position: relative; z-index: 1; }
-  h1 { font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif; font-size: 20px; font-weight: 700; letter-spacing: 0.03em; margin-bottom: 5px; }
-  p.sub { font-size: 12.8px; color: #829187; margin-bottom: 18px; }
+  h1 { font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif; font-size: 20.5px; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 5px; }
+  p.sub { font-size: 12.8px; color: #8E8274; margin-bottom: 18px; }
   form { display: flex; flex-direction: column; gap: 10px; }
   input {
-    width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid rgba(28, 48, 36, 0.14); background: #F8F9F6;
-    font-size: 15px; color: #1F2B24; outline: none; text-align: center; letter-spacing: 0.04em;
+    width: 100%; padding: 11px 14px; border-radius: 12px;
+    border: 1px solid rgba(58, 44, 30, 0.14); background: #F6F2EA;
+    box-shadow: inset 0 1.5px 3px rgba(52, 38, 24, 0.07), 0 1px 0 rgba(255, 255, 255, 0.7);
+    font-size: 15px; color: #272019; outline: none; text-align: center; letter-spacing: 0.04em;
   }
-  input:focus { border-color: rgba(43, 107, 74, 0.42); box-shadow: 0 0 0 3px rgba(43, 107, 74, 0.16); }
+  input:focus { border-color: rgba(166, 75, 52, 0.42); background: #FFFFFF; box-shadow: 0 0 0 3px rgba(166, 75, 52, 0.15); }
   button {
     width: 100%; padding: 11px; border-radius: 12px;
-    border: 1px solid rgba(43, 107, 74, 0.24);
-    background: #E9F3EC;
-    color: #2B6B4A; font-size: 14.5px; font-weight: 700; cursor: pointer;
-    transition: background .15s, transform .12s;
+    border: 1px solid rgba(128, 46, 26, 0.24);
+    background: linear-gradient(180deg, #C26248 0%, #A24830 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 3px 10px rgba(162, 72, 48, 0.24);
+    color: #FFFFFF; font-size: 14.5px; font-weight: 700; cursor: pointer;
+    transition: filter .15s, transform .12s;
   }
-  button:hover { background: #DCECE1; }
-  button:active { transform: scale(0.98); }
+  button:hover { filter: brightness(1.04); }
+  button:active { transform: translateY(0.5px) scale(0.985); }
   button:disabled { opacity: 0.5; }
-  .err { color: #BC454E; font-size: 13px; margin-top: 8px; min-height: 18px; }
+  .err { color: #B83E46; font-size: 13px; margin-top: 8px; min-height: 18px; }
 </style>
 </head>
 <body>
   <div class="card">
     <div class="canopy">
-      <img src="/art/canopy-soft.webp" alt="风吹树叶" decoding="async">
+      <img src="/art/study-sunlight.webp" alt="午后窗影书桌" decoding="async">
     </div>
-    <h1>Antigravity 青笺</h1>
+    <h1>Antigravity 素笺</h1>
     <p class="sub">输入访问口令即可 30 天免密连接你的 Mac</p>
     <form id="f">
       <input id="p" type="password" placeholder="请输入访问口令" autocomplete="current-password" required>
