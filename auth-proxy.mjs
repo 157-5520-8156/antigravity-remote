@@ -596,6 +596,15 @@ function describeToolCall(tc) {
   if (name === 'run_workflow') {
     return { name, label: '工作流', summary: String(g('Description') || '').slice(0, 80) };
   }
+  if (name === 'update_focus') {
+    return { name, label: '聚焦', summary: String(g('focus') || '').slice(0, 96) };
+  }
+  if (name === 'update_steps') {
+    const raw = g('steps');
+    const arr = Array.isArray(raw) ? raw : [];
+    const cur = arr.find((x) => x && x.status === 'in_progress') || arr[arr.length - 1];
+    return { name, label: '阶段进度', summary: cur?.title ? String(cur.title).slice(0, 80) : `${arr.length} 步` };
+  }
   return { name, label: name || '工具', summary: '' };
 }
 
@@ -719,13 +728,21 @@ function classifyMediaKind(mimeType = '', ext = '') {
 
 function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia = false) {
   const tail = readTranscriptTail(convId, maxBytes);
-  if (!tail) return { convId, liveStep: null, activeTasks: [], subagents: [], runningSubagentCount: 0, runningTaskCount: 0, ...(includeMedia ? { stepMedia: {} } : {}) };
+  if (!tail) return { convId, liveStep: null, activeTasks: [], subagents: [], runningSubagentCount: 0, runningTaskCount: 0, planSteps: [], planActive: false, focus: '', ...(includeMedia ? { stepMedia: {} } : {}) };
   const entries = tail.entries;
   const pendingInvokes = [];
   const subMap = new Map();
   const stepMedia = includeMedia ? {} : null;
+  let lastUserStepIdx = -1;
+  let latestPlanSteps = [];
+  let planStepIdx = -1;
+  let latestFocus = '';
+  let focusStepIdx = -1;
 
   for (const s of entries) {
+    if (s.type === 'USER_INPUT' && Number.isFinite(s.step_index)) {
+      lastUserStepIdx = Math.max(lastUserStepIdx, s.step_index);
+    }
     if (includeMedia && Array.isArray(s.media) && s.media.length && Number.isFinite(s.step_index)) {
       const items = [];
       for (const m of s.media) {
@@ -765,6 +782,21 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
             const sub = subMap.get(rec);
             sub.repliedAt = null;
             sub.killed = false;
+          }
+        } else if (tc.name === 'update_steps') {
+          const parsed = unquoteArg(args.steps);
+          if (Array.isArray(parsed) && parsed.length) {
+            latestPlanSteps = parsed
+              .filter((x) => x && typeof x.title === 'string')
+              .slice(0, 14)
+              .map((x) => ({ title: String(x.title).slice(0, 120), status: String(x.status || 'pending') }));
+            if (Number.isFinite(s.step_index)) planStepIdx = s.step_index;
+          }
+        } else if (tc.name === 'update_focus') {
+          const f = String(unquoteArg(args.focus) || '').trim();
+          if (f) {
+            latestFocus = f.slice(0, 140);
+            if (Number.isFinite(s.step_index)) focusStepIdx = s.step_index;
           }
         } else if (tc.name === 'manage_subagents') {
           const action = String(unquoteArg(args.Action) || '');
@@ -823,6 +855,10 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
     return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
   });
 
+  const focusCurrent = focusStepIdx > lastUserStepIdx ? latestFocus : '';
+  const planInCurrentTurn = planStepIdx > lastUserStepIdx;
+  const planHasOpen = latestPlanSteps.some((x) => x.status === 'in_progress' || x.status === 'pending');
+
   // Live step for the parent conversation itself
   let liveStep = null;
   if (entries.length) {
@@ -838,6 +874,10 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
           break;
         }
       }
+      if (focusCurrent && (!summary || label === '聚焦' || label === '工具')) {
+        label = '正在进行';
+        summary = focusCurrent;
+      }
       liveStep = { active: true, label, summary, ageSec };
     }
   }
@@ -851,6 +891,9 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
     subagents: subagents.slice(0, 16),
     runningSubagentCount,
     runningTaskCount: activeTasks.length,
+    planSteps: latestPlanSteps,
+    planActive: Boolean(latestPlanSteps.length && (planHasOpen || planInCurrentTurn)),
+    focus: focusCurrent,
     ...(includeMedia ? { stepMedia } : {}),
   };
 }

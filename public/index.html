@@ -2428,6 +2428,61 @@
   .cat-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .cat-pill { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--ink-2); }
 
+  /* Live Milestone Plan Bar (update_steps / update_focus) & Milestone Agent Note */
+  #planBar:empty { display: none; }
+  #planBar {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .plan-det {
+    max-width: 760px;
+    margin: 0 auto;
+    border-radius: 10px;
+    border: 1px solid var(--green-border);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .plan-det > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--green);
+    font-weight: 600;
+    user-select: none;
+  }
+  .plan-det > summary::-webkit-details-marker { display: none; }
+  .plan-det > summary .plan-cnt {
+    flex-shrink: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--green-soft);
+  }
+  .plan-det > summary .plan-cur { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
+  .plan-det[open] > summary { border-bottom: 1px solid var(--hairline); }
+  .plan-list { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 5px; }
+  .plan-row { display: flex; align-items: flex-start; gap: 7px; font-size: 12.2px; line-height: 1.45; color: var(--ink-2); }
+  .plan-row.done { color: var(--muted); }
+  .plan-row.in_progress { color: var(--green); font-weight: 600; }
+  .plan-row.failed { color: var(--red); }
+  .plan-mark { flex-shrink: 0; width: 14px; text-align: center; font-size: 12px; }
+  .msg-wrap.agent.milestone .bubble {
+    border-left: 2.5px solid var(--green-border);
+    padding: 4px 11px;
+    background: var(--surface);
+    border-radius: 0 10px 10px 0;
+    font-size: 14px;
+    line-height: 1.62;
+    color: var(--ink-2);
+  }
+
   @media (min-width: 861px) {
     .overlay { align-items: center; padding: 20px; }
     .sheet { border-radius: 20px; border-bottom: 1px solid var(--border-strong); padding-bottom: 18px; }
@@ -2511,6 +2566,7 @@
       </button>
     </div>
     <div id="chatActivity"></div>
+    <div id="planBar"></div>
 
     <div class="msgs-wrap">
       <div id="msgs">
@@ -3613,6 +3669,7 @@ function closeChatMobile() {
     current = null;
     convActivity = null;
     $('#chatActivity').innerHTML = '';
+  if ($('#planBar')) $('#planBar').innerHTML = '';
     stopChatPolling();
     if (location.hash) history.replaceState(null, '', location.pathname);
     fetchList(true);
@@ -3623,6 +3680,7 @@ async function openConv(id) {
   current = id;
   convActivity = null;
   $('#chatActivity').innerHTML = '';
+  if ($('#planBar')) $('#planBar').innerHTML = '';
   try { sessionStorage.setItem('ag_active_conv', id); } catch {}
   msgWindow = 80;
   pendingAtts = [];
@@ -3671,27 +3729,70 @@ function renderChatActivity(act) {
   // Keep top strip clean: only show actively running subagents/tasks (historical ones move to ··· menu)
   if (!runSubs.length && !tasks.length) {
     bar.innerHTML = '';
-    return;
+  } else {
+    const frag = document.createDocumentFragment();
+    for (const t of tasks.slice(0, 4)) {
+      const el = document.createElement('span');
+      el.className = 'act-chip task';
+      el.title = t.description || t.id;
+      el.innerHTML = `<span class="achip-dot"></span><span class="achip-txt">${esc(t.description || t.id)}</span><span class="achip-st">运行中</span>`;
+      frag.appendChild(el);
+    }
+    for (const s of runSubs.slice(0, 6)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'act-chip running';
+      btn.title = `${s.role} (运行中)`;
+      btn.innerHTML = `<span class="achip-dot"></span><span class="achip-txt">${esc(s.role || 'Subagent')}</span><span class="achip-st">运行中</span>`;
+      btn.onclick = () => openSubagentSheet(s.id, s);
+      frag.appendChild(btn);
+    }
+    bar.innerHTML = '';
+    bar.appendChild(frag);
   }
-  const frag = document.createDocumentFragment();
-  for (const t of tasks.slice(0, 4)) {
-    const el = document.createElement('span');
-    el.className = 'act-chip task';
-    el.title = t.description || t.id;
-    el.innerHTML = `<span class="achip-dot"></span><span class="achip-txt">${esc(t.description || t.id)}</span><span class="achip-st">运行中</span>`;
-    frag.appendChild(el);
+
+  // Render collapsible Live Task Checklist (update_steps) / Focus bar when active
+  const pBar = $('#planBar');
+  if (!pBar) return;
+  const steps = Array.isArray(act?.planSteps) ? act.planSteps : [];
+  const focusTxt = String(act?.focus || '').trim();
+  const isRun = (convData?.status || '').includes('RUNNING');
+  const hasOpen = steps.some(x => x.status === 'in_progress' || x.status === 'pending');
+
+  if (steps.length && (hasOpen || (act?.planActive && isRun))) {
+    const doneCnt = steps.filter(x => x.status === 'done').length;
+    const cur = steps.find(x => x.status === 'in_progress') || steps.find(x => x.status === 'pending') || steps[steps.length - 1];
+    const sig = `${doneCnt}/${steps.length}|${focusTxt}|${steps.map(x => x.status + ':' + x.title).join(';')}`;
+    if (pBar.dataset.sig === sig) return;
+    const wasOpen = Boolean(pBar.querySelector('details')?.open);
+    pBar.dataset.sig = sig;
+    const markOf = (st) => st === 'done' ? '✓' : st === 'in_progress' ? '●' : st === 'failed' ? '✕' : st === 'skipped' ? '–' : '○';
+    pBar.innerHTML = `
+      <details class="plan-det"${wasOpen ? ' open' : ''}>
+        <summary>
+          <span class="plan-cnt">${doneCnt}/${steps.length}</span>
+          <span>阶段进度</span>
+          <span class="plan-cur">${esc(cur?.title || focusTxt || '')}</span>
+          ${ICONS.chev}
+        </summary>
+        <div class="plan-list">
+          ${steps.map(x => `<div class="plan-row ${esc(x.status)}"><span class="plan-mark">${markOf(x.status)}</span><span>${esc(x.title)}</span></div>`).join('')}
+          ${focusTxt ? `<div class="plan-row" style="margin-top:2px;font-size:11.4px;color:var(--muted)"><span class="plan-mark">›</span><span>当前聚焦：${esc(focusTxt)}</span></div>` : ''}
+        </div>
+      </details>`;
+  } else if (isRun && focusTxt) {
+    const sig = `focus:${focusTxt}`;
+    if (pBar.dataset.sig === sig) return;
+    pBar.dataset.sig = sig;
+    pBar.innerHTML = `
+      <div class="plan-det" style="padding:6px 10px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--green)">
+        <span class="live-dot"></span>
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(focusTxt)}</span>
+      </div>`;
+  } else if (pBar.innerHTML) {
+    pBar.dataset.sig = '';
+    pBar.innerHTML = '';
   }
-  for (const s of runSubs.slice(0, 6)) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'act-chip running';
-    btn.title = `${s.role} (运行中)`;
-    btn.innerHTML = `<span class="achip-dot"></span><span class="achip-txt">${esc(s.role || 'Subagent')}</span><span class="achip-st">运行中</span>`;
-    btn.onclick = () => openSubagentSheet(s.id, s);
-    frag.appendChild(btn);
-  }
-  bar.innerHTML = '';
-  bar.appendChild(frag);
 }
 
 let chatConsecErrors = 0;
@@ -3791,24 +3892,19 @@ function isInternalSystemStep(s) {
   return compactProcess;
 }
 
-function isShortProcessNote(steps, idx) {
-  if (!compactProcess) return false;
+function isMilestoneAgentUpdate(steps, idx) {
   const s = steps[idx];
   if (!s || s.role !== 'agent') return false;
   const active = (s.status || '').includes('GENERATING') || (s.status || '').includes('RUNNING');
   if (active) return false;
   const txt = String(s.text || '').trim();
-  if (!txt || txt.length > 220) return false;
-  if (/```|!\[|\n\|.+\|/.test(txt)) return false; // keep codeblocks, images, and tables visible
-  // Only fold if more tools or another agent reply follow before the next user message
-  let hasMoreWork = false;
+  if (!txt || txt.length > 320 || /```|!\[|\n\|.+\|/.test(txt)) return false;
   for (let j = idx + 1; j < steps.length; j++) {
     const n = steps[j];
     if (n.role === 'user') break;
-    if (n.role === 'tool') { hasMoreWork = true; break; }
-    if (n.role === 'agent' && String(n.text || '').trim()) { hasMoreWork = true; break; }
+    if (n.role === 'tool' || (n.role === 'agent' && String(n.text || '').trim())) return true;
   }
-  return hasMoreWork;
+  return false;
 }
 
 function groupSteps(steps) {
@@ -3826,15 +3922,15 @@ function groupSteps(steps) {
       pushToGroup(s);
     } else if (isInternalSystemStep(s)) {
       pushToGroup({ ...s, _procKind: 'sys' });
-    } else if (isShortProcessNote(steps, i)) {
-      pushToGroup({ ...s, _procKind: 'note' });
     } else {
+      // ALWAYS keep every real agent message visible (including intermediate 阶段性结果 / milestone updates!)
       const active = (s.status || '').includes('GENERATING') || (s.status || '').includes('RUNNING');
       const hasMedia = Boolean(convActivity?.stepMedia?.[s.idx]?.length);
       if (!active && !s.text && !(s.attachments && s.attachments.length) && !hasMedia) continue;
-      const hideByline = s.role === 'agent' && seenAgentInTurn;
-      if (s.role === 'agent') seenAgentInTurn = true;
-      out.push({ type: 'msg', key: `m-${s.idx}`, step: s, hideByline });
+      const isMilestone = isMilestoneAgentUpdate(steps, i);
+      const hideByline = s.role === 'agent' && (seenAgentInTurn || isMilestone);
+      if (s.role === 'agent' && !isMilestone) seenAgentInTurn = true;
+      out.push({ type: 'msg', key: `m-${s.idx}`, step: s, hideByline, isMilestone });
     }
   }
   return out;
@@ -3877,7 +3973,7 @@ function nodeSig(node) {
   const s = node.step;
   const sm = getStepMedia(s.idx);
   const stp = s.role === 'user' ? (isTurnStopped(s.idx) ? 1 : 0) : 0;
-  return `${s.idx}:${s.status}:${s.role}:${node.hideByline ? 1 : 0}:${s.model || ''}:${(s.text || '').length}:${(s.text || '').slice(-24)}:${(s.attachments || []).length}:m${sm.length}:s${stp}`;
+  return `${s.idx}:${s.status}:${s.role}:${node.hideByline ? 1 : 0}:${node.isMilestone ? 1 : 0}:${s.model || ''}:${(s.text || '').length}:${(s.text || '').slice(-24)}:${(s.attachments || []).length}:m${sm.length}:s${stp}`;
 }
 
 function reconcileMsgs(d) {
@@ -3957,7 +4053,7 @@ function reconcileMsgs(d) {
     if (oldEl && oldEl.dataset.sig === sig) {
       el = oldEl;
     } else {
-      el = node.type === 'toolGroup' ? buildToolGroupEl(node) : buildMsgEl(node.step, node.hideByline);
+      el = node.type === 'toolGroup' ? buildToolGroupEl(node) : buildMsgEl(node.step, node.hideByline, node.isMilestone);
       el.dataset.key = node.key;
       el.dataset.sig = sig;
       mutated = true;
@@ -4028,9 +4124,9 @@ function reconcileMsgs(d) {
   updateJumpBtn();
 }
 
-function buildMsgEl(s, hideByline = false) {
+function buildMsgEl(s, hideByline = false, isMilestone = false) {
   const wrap = document.createElement('div');
-  wrap.className = 'msg-wrap ' + s.role;
+  wrap.className = 'msg-wrap ' + s.role + (isMilestone ? ' milestone' : '');
   const generating = (s.status || '').includes('GENERATING') || (s.status || '').includes('RUNNING');
 
   if (s.role === 'agent' && (!hideByline || generating)) {
@@ -5777,7 +5873,7 @@ async function openSettings() {
   openSheet(`
     <h2><span>设置</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
     <div class="toggle-row">
-      <div><div class="tname">精简过程显示</div><div class="tdesc">折叠工具调用、内部系统消息与短过渡提示，只突出问答正文</div></div>
+      <div><div class="tname">精简过程显示</div><div class="tdesc">折叠工具调用与内部系统消息，保留全部阶段性汇报与正文</div></div>
       <label class="switch"><input type="checkbox" id="compactTgl" ${compactProcess ? 'checked' : ''}><span class="sl"></span></label>
     </div>
     <div class="toggle-row">
