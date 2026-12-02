@@ -1778,6 +1778,149 @@ function listWorkspaceTree(rootDir, rel = '') {
   return { root: rootDir, rootName: path.basename(rootDir), rel: cleanRel, parentRel, entries: entries.slice(0, 260) };
 }
 
+const HOME_SKIP_DIRS = new Set(['Library', 'Applications', 'Movies', 'Music', 'Pictures', 'Public', 'Downloads', 'Trash', 'homebrew', 'miniconda3', 'anaconda3', 'opt']);
+const MKDIR_BLOCKED_PREFIXES = [
+  path.join(HOME_DIR, 'Library'),
+  path.join(HOME_DIR, '.gemini', 'antigravity', 'daemon'),
+  path.join(HOME_DIR, '.gemini', 'config'),
+  path.join(HOME_DIR, '.antigravity-remote-auth'),
+];
+
+function displayHomePath(absPath) {
+  if (absPath === HOME_DIR) return '~';
+  if (absPath.startsWith(HOME_DIR + path.sep)) return '~/' + absPath.slice(HOME_DIR.length + 1);
+  return absPath;
+}
+
+function getSafeBrowseRoots() {
+  const scratchDir = path.join(HOME_DIR, '.gemini', 'antigravity', 'scratch');
+  try { fs.mkdirSync(scratchDir, { recursive: true }); } catch {}
+  const candidates = [
+    { label: 'Projects', path: path.join(HOME_DIR, 'Projects') },
+    { label: '草稿目录', path: scratchDir },
+    { label: 'Documents', path: path.join(HOME_DIR, 'Documents') },
+    { label: 'Desktop', path: path.join(HOME_DIR, 'Desktop') },
+    { label: '主目录 (~)', path: HOME_DIR },
+  ];
+  const roots = [];
+  for (const c of candidates) {
+    try {
+      const real = fs.realpathSync(c.path);
+      if (fs.statSync(real).isDirectory() && !isBlockedPath(real)) {
+        roots.push({ label: c.label, path: real, displayPath: displayHomePath(real) });
+      }
+    } catch {}
+  }
+  return roots;
+}
+
+function listBrowseDirs(rawBase = '') {
+  const roots = getSafeBrowseRoots();
+  let target = String(rawBase || '').trim();
+  if (!target) {
+    target = roots[0]?.path || HOME_DIR;
+  } else {
+    if (target.startsWith('file://')) {
+      try { target = fileURLToPath(target); } catch { target = decodeURIComponent(target.replace(/^file:\/\//, '')); }
+    }
+    if (target === '~') target = HOME_DIR;
+    else if (target.startsWith('~/')) target = path.join(HOME_DIR, target.slice(2));
+  }
+  if (!path.isAbsolute(target)) return { error: '仅支持绝对路径', code: 400 };
+  const resolved = path.resolve(target);
+  if (resolved !== HOME_DIR && !resolved.startsWith(HOME_DIR + path.sep)) {
+    return { error: '仅允许浏览当前用户目录下的文件夹', code: 403 };
+  }
+  if (isBlockedPath(resolved)) return { error: '禁止访问敏感目录', code: 403 };
+  let real;
+  try { real = fs.realpathSync(resolved); } catch { return { error: '目录不存在', code: 404 }; }
+  if (real !== HOME_DIR && !real.startsWith(HOME_DIR + path.sep)) {
+    return { error: '符号链接超出用户目录', code: 403 };
+  }
+  if (isBlockedPath(real)) return { error: '禁止访问敏感目录', code: 403 };
+  let st;
+  try { st = fs.statSync(real); } catch { return { error: '无法读取目录信息', code: 404 }; }
+  if (!st.isDirectory()) return { error: '目标不是文件夹', code: 400 };
+
+  let ents;
+  try {
+    ents = fs.readdirSync(real, { withFileTypes: true });
+  } catch (err) {
+    return { error: err.code === 'EACCES' || err.code === 'EPERM' ? 'macOS 系统隐私权限限制，无法列出该目录' : err.message, code: 403 };
+  }
+  const atHome = real === HOME_DIR;
+  const dirs = [];
+  for (const ent of ents) {
+    if (!ent.isDirectory()) continue;
+    if (ent.name.startsWith('.') || TREE_SKIP.has(ent.name)) continue;
+    if (atHome && HOME_SKIP_DIRS.has(ent.name)) continue;
+    const full = path.join(real, ent.name);
+    if (isBlockedPath(full)) continue;
+    let isGit = false;
+    try { isGit = fs.existsSync(path.join(full, '.git')); } catch {}
+    dirs.push({ name: ent.name, path: full, displayPath: displayHomePath(full), isGit });
+  }
+  dirs.sort((a, b) => a.name.localeCompare(b.name));
+  const parent = real !== HOME_DIR ? path.dirname(real) : null;
+  const safeParent = parent && (parent === HOME_DIR || parent.startsWith(HOME_DIR + path.sep)) && !isBlockedPath(parent) ? parent : null;
+  return {
+    roots,
+    current: real,
+    displayPath: displayHomePath(real),
+    parent: safeParent,
+    dirs: dirs.slice(0, 200),
+  };
+}
+
+function createSafeDir(rawParent, rawName) {
+  let parent = String(rawParent || '').trim();
+  if (!parent) parent = path.join(HOME_DIR, '.gemini', 'antigravity', 'scratch');
+  if (parent === '~') parent = HOME_DIR;
+  else if (parent.startsWith('~/')) parent = path.join(HOME_DIR, parent.slice(2));
+  if (!path.isAbsolute(parent)) return { error: '父目录路径无效', code: 400 };
+  const resolvedParent = path.resolve(parent);
+  if (resolvedParent !== HOME_DIR && !resolvedParent.startsWith(HOME_DIR + path.sep)) {
+    return { error: '仅允许在当前用户目录下创建文件夹', code: 403 };
+  }
+  if (isBlockedPath(resolvedParent) || MKDIR_BLOCKED_PREFIXES.some((p) => resolvedParent === p || resolvedParent.startsWith(p + path.sep))) {
+    return { error: '不允许在该受保护目录中新建文件夹', code: 403 };
+  }
+  let realParent;
+  try { realParent = fs.realpathSync(resolvedParent); } catch { return { error: '父目录不存在', code: 404 }; }
+  if (realParent !== HOME_DIR && !realParent.startsWith(HOME_DIR + path.sep)) {
+    return { error: '父目录越界', code: 403 };
+  }
+  if (isBlockedPath(realParent) || MKDIR_BLOCKED_PREFIXES.some((p) => realParent === p || realParent.startsWith(p + path.sep))) {
+    return { error: '不允许在该受保护目录中新建文件夹', code: 403 };
+  }
+
+  const name = String(rawName || '').trim();
+  if (!name || name.length > 80) return { error: '文件夹名称长度需在 1–80 字符之间', code: 400 };
+  if (name === '.' || name === '..' || name.startsWith('.') || /[\/\\:*?"<>|\0]/.test(name)) {
+    return { error: '文件夹名称不能包含路径分隔符、特殊符号或以点开头', code: 400 };
+  }
+  const target = path.join(realParent, name);
+  if (path.dirname(target) !== realParent || isBlockedPath(target)) {
+    return { error: '非法文件夹名称', code: 400 };
+  }
+  try {
+    if (fs.existsSync(target)) {
+      const st = fs.statSync(target);
+      if (st.isDirectory()) {
+        const realTarget = fs.realpathSync(target);
+        return { ok: true, existed: true, path: realTarget, name, displayPath: displayHomePath(realTarget) };
+      }
+      return { error: '同名文件已存在', code: 409 };
+    }
+    fs.mkdirSync(target);
+    const realTarget = fs.realpathSync(target);
+    return { ok: true, existed: false, path: realTarget, name, displayPath: displayHomePath(realTarget) };
+  } catch (err) {
+    const msg = err.code === 'EACCES' || err.code === 'EPERM' ? 'macOS 权限限制，无法在该目录新建文件夹' : err.message;
+    return { error: msg, code: 403 };
+  }
+}
+
 function searchWorkspaceFiles(rootDir, q = '', limit = 35) {
   const needle = String(q || '').trim().toLowerCase();
   const queue = [{ dir: rootDir, rel: '' }];
@@ -2340,7 +2483,21 @@ const server = http.createServer(async (req, res) => {
       return sendCompressedJson(req, res, detail.error ? (detail.code || 400) : 200, detail);
     }
 
-    // Authenticated read-only workspace endpoints (Artifacts, File Tree, File Search, Git Diff, Customization Catalog)
+    // Authenticated workspace endpoints (Artifacts, File Tree, File Search, Git Diff, Folder Browser/Mkdir, Customization Catalog)
+    if (pathname === '/_workspace/dirs' && req.method === 'GET') {
+      const data = listBrowseDirs(url.searchParams.get('base') || '');
+      return sendCompressedJson(req, res, data.error ? (data.code || 400) : 200, data);
+    }
+    if (pathname === '/_workspace/mkdir' && req.method === 'POST') {
+      try {
+        const raw = await readBody(req, 4096);
+        const body = JSON.parse(raw || '{}');
+        const data = createSafeDir(body.parentDir || '', body.name || '');
+        return sendCompressedJson(req, res, data.error ? (data.code || 400) : 200, data);
+      } catch (err) {
+        return sendCompressedJson(req, res, 400, { error: err.message || '请求格式错误' });
+      }
+    }
     if (pathname.startsWith('/_workspace/artifacts/') && req.method === 'GET') {
       const convId = pathname.slice('/_workspace/artifacts/'.length);
       const data = listConversationArtifacts(convId);

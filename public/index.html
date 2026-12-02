@@ -2636,6 +2636,94 @@
     justify-content: flex-end;
     background: var(--bg);
   }
+  /* New Chat Folder Picker & Inline Mkdir */
+  .dir-roots {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+  }
+  .dir-root-pill {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--ink-2);
+    border-radius: 999px;
+    padding: 3.5px 9.5px;
+    font-size: 11.6px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .dir-root-pill.active {
+    background: var(--green-soft);
+    border-color: var(--green-border);
+    color: var(--green);
+  }
+  .dir-selected-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6.5px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--green-border);
+    background: var(--green-soft);
+    color: var(--green);
+    font-size: 11.8px;
+    margin-bottom: 7px;
+  }
+  .dir-selected-path {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dir-mkdir-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 7px;
+  }
+  .dir-mkdir-row .fld-input {
+    flex: 1;
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .dir-picker-box {
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--bg);
+    max-height: 176px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .dir-list-row {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--hairline);
+    background: transparent;
+    padding: 7.5px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    font-size: 12.8px;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .dir-list-row:last-child { border-bottom: none; }
+  .dir-list-row:hover { background: var(--surface); }
+  .dir-list-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .dir-git-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5.5px;
+    border-radius: 6px;
+    background: var(--green-soft);
+    color: var(--green);
+    flex-shrink: 0;
+  }
 
   @media (min-width: 861px) {
     .overlay { align-items: center; padding: 20px; }
@@ -2828,6 +2916,8 @@ const lastSentByConv = new Map();
 const stoppedStepByConv = new Map();
 const localQueueByConv = new Map();
 const dismissedReviewArtifacts = new Set();
+let customDirByConv = {};
+let pendingDirPrefixByConv = {};
 let compactProcess = localStorage.getItem('ag_compact_process') !== '0';
 let liveActivityExpanded = false;
 let localCatalog = { slashCommands: [], skills: [], plugins: [], rules: [], mcpServers: [] };
@@ -3874,6 +3964,20 @@ function saveLocalQueues() {
   saveCache('ag_local_queue_v1', obj);
 }
 loadLocalQueues();
+customDirByConv = loadCache('ag_custom_dirs_v1', {});
+pendingDirPrefixByConv = loadCache('ag_pending_dir_prefix_v1', {});
+function setCustomDirForConv(convId, dirPath) {
+  if (!convId) return;
+  if (dirPath) customDirByConv[convId] = dirPath;
+  else delete customDirByConv[convId];
+  saveCache('ag_custom_dirs_v1', customDirByConv);
+}
+function normalizeFsPath(p) {
+  let s = String(p || '').trim();
+  if (s.startsWith('file://')) s = s.slice(7);
+  try { s = decodeURIComponent(s); } catch {}
+  return s.replace(/\/+$/, '');
+}
 
 function pushLocalQueue(convId, text, baseStepCount) {
   const list = localQueueByConv.get(convId) || [];
@@ -4233,10 +4337,16 @@ async function refresh() {
     if (!run) disarmStopBtn();
     $('#runPills').style.display = run ? 'flex' : 'none';
     $('#send').title = run ? '排队发送（不打断当前执行）' : '发送';
-    $('#input').placeholder = run ? '运行中：直接发送会排队；如需打断请点上方「插话」…' : '写下你的想法，输入 / 命令或 @ 文件…';
+    const pendingDir = pendingDirPrefixByConv[targetId] || '';
+    $('#input').placeholder = run
+      ? '运行中：直接发送会排队；如需打断请点上方「插话」…'
+      : (pendingDir ? `首条消息将自动指向目录：${pendingDir.split('/').pop()}…` : '写下你的想法，输入 / 命令或 @ 文件…');
 
     const metaItem = allConversations.find(x => x.id === targetId);
-    const projName = metaItem?.projectName || '';
+    const customDir = customDirByConv[targetId] || '';
+    const projName = (metaItem?.projectName && metaItem.projectName !== 'Outside of Project')
+      ? metaItem.projectName
+      : (customDir ? customDir.split('/').filter(Boolean).pop() : (metaItem?.projectName || ''));
     const ctxTxt = act?.contextStats?.contextTokens ? ` · 上下文 ${fmtTokens(act.contextStats.contextTokens)}` : '';
     $('#chatSub').textContent = `${projName ? projName + ' · ' : ''}共 ${d.totalSteps} 步${ctxTxt}`;
 
@@ -5088,14 +5198,22 @@ async function doSend(strategy) {
   const sentSnapshot = { text, atts: pendingAtts.map(a => ({ ...a })), sentAt: Date.now() };
 
   $('#send').disabled = $('#queue').disabled = $('#steer').disabled = true;
+  const pendingDir = (!isRunning && pendingDirPrefixByConv[current]) ? pendingDirPrefixByConv[current] : '';
+  const outgoingText = pendingDir
+    ? `[工作目录：${pendingDir}]\n请将本次任务的工作目录设为 \`${pendingDir}\`，后续文件读写与命令都在该目录下进行。\n\n${text}`
+    : text;
   try {
     await post(`/api/conversations/${current}/message`, {
-      text,
+      text: outgoingText,
       images,
       files,
       model: selModel || undefined,
       strategy: finalStrategy,
     });
+    if (pendingDir) {
+      delete pendingDirPrefixByConv[current];
+      saveCache('ag_pending_dir_prefix_v1', pendingDirPrefixByConv);
+    }
     if (finalStrategy === 'queue') {
       pushLocalQueue(current, text || `[${atts.length} 个附件]`, convData?.totalSteps || 0);
       renderQueueBar(current, convData);
@@ -5218,6 +5336,10 @@ $('#input').addEventListener('input', () => {
 
 /* ---------- Slash Commands (/), @ Mentions & Voice Dictation ---------- */
 function getCurrentWorkspaceParams() {
+  if (current && customDirByConv[current]) {
+    const cd = customDirByConv[current];
+    return { dir: cd, project: cd.split('/').filter(Boolean).pop() || '' };
+  }
   const meta = allConversations.find(x => x.id === current);
   const proj = projects.find(p => p.id === meta?.projectId || (meta?.projectName && p.name === meta.projectName));
   return {
@@ -5949,9 +6071,10 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
           return;
         }
         const files = d.files || [];
-        const head = `<div class="aux-crumb"><span class="aux-crumb-path">分支 ${esc(d.branch || 'HEAD')} · ${esc(d.rootName)}</span><span>${files.length} 个变更</span></div>`;
+        const head = `<div class="aux-crumb"><span class="aux-crumb-path">分支 ${esc(d.branch || 'HEAD')} · ${esc(d.rootName)}</span><span>${files.length} 个变更</span><button type="button" class="aux-act" id="diffPickDir">换目录</button></div>`;
         if (!files.length) {
           body.innerHTML = head + '<div class="appr-desc">工作区干净，暂无未提交的文件修改。</div>';
+          if ($('#diffPickDir')) $('#diffPickDir').onclick = () => openBindDirSheet('diff');
           return;
         }
         body.innerHTML = head + files.map(f => `
@@ -5967,11 +6090,13 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
             </span>
           </button>
         `).join('');
+        if ($('#diffPickDir')) $('#diffPickDir').onclick = () => openBindDirSheet('diff');
         body.querySelectorAll('[data-diff-file]').forEach(btn => {
           btn.onclick = () => openDiffSheet(btn.dataset.diffFile, 'diff');
         });
       } catch (err) {
-        body.innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
+        body.innerHTML = `<div class="appr-desc" style="color:var(--amber);margin-bottom:8px">${esc(err.message)}</div><button type="button" class="abtn ok2" id="diffPickDirErr">手动选择或新建工作目录</button>`;
+        if ($('#diffPickDirErr')) $('#diffPickDirErr').onclick = () => openBindDirSheet('diff');
       }
       return;
     }
@@ -5988,6 +6113,7 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
               ${d.parentRel !== null ? `<button type="button" class="aux-act" id="treeUp">返回上级</button>` : ''}
               <span class="aux-crumb-path">${esc(d.rootName + (d.rel ? '/' + d.rel : ''))}</span>
               <span>${(d.entries || []).length} 项</span>
+              <button type="button" class="aux-act" id="treePickDir">换目录</button>
             </div>`;
           const ents = d.entries || [];
           body.innerHTML = crumb + (ents.length ? ents.map(e => `
@@ -6004,6 +6130,7 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
           `).join('') : '<div class="appr-desc">该目录为空。</div>');
           const upBtn = $('#treeUp');
           if (upBtn) upBtn.onclick = () => loadTree(d.parentRel);
+          if ($('#treePickDir')) $('#treePickDir').onclick = () => openBindDirSheet('files');
           body.querySelectorAll('[data-tree-dir]').forEach(b => {
             b.onclick = () => loadTree(b.dataset.treeDir);
           });
@@ -6011,7 +6138,8 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
             b.onclick = () => insertPathToInput(b.dataset.mentionPath);
           });
         } catch (err) {
-          body.innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
+          body.innerHTML = `<div class="appr-desc" style="color:var(--amber);margin-bottom:8px">${esc(err.message)}</div><button type="button" class="abtn ok2" id="treePickDirErr">手动选择或新建工作目录</button>`;
+          if ($('#treePickDirErr')) $('#treePickDirErr').onclick = () => openBindDirSheet('files');
         }
       };
       await loadTree(auxCurrentRel);
@@ -6244,30 +6372,226 @@ function openModelSheet() {
 }
 $('#modelBtn').onclick = openModelSheet;
 
+function mountDirPicker(container, { initialBase = '', onSelect = null } = {}) {
+  const state = { current: '', displayPath: '', parent: null, roots: [] };
+  container.innerHTML = `
+    <div class="dir-roots" data-dp="roots"></div>
+    <div class="dir-selected-bar">
+      <button type="button" class="aux-act" data-dp="up" style="display:none">上级</button>
+      <span class="dir-selected-path" data-dp="path">正在读取目录…</span>
+    </div>
+    <div class="dir-mkdir-row">
+      <input type="text" class="fld-input" data-dp="mkname" placeholder="输入新文件夹名，直接建在当前目录下…">
+      <button type="button" class="aux-act" data-dp="mkgo" style="padding:0 11px;font-size:12px">新建</button>
+    </div>
+    <div class="dir-picker-box" data-dp="list"><div class="appr-desc" style="padding:10px">加载中…</div></div>
+  `;
+  const rootsEl = container.querySelector('[data-dp="roots"]');
+  const upBtn = container.querySelector('[data-dp="up"]');
+  const pathEl = container.querySelector('[data-dp="path"]');
+  const mkInp = container.querySelector('[data-dp="mkname"]');
+  const mkBtn = container.querySelector('[data-dp="mkgo"]');
+  const listEl = container.querySelector('[data-dp="list"]');
+
+  const loadDir = async (base = '') => {
+    listEl.innerHTML = '<div class="appr-desc" style="padding:10px">正在读取文件夹…</div>';
+    try {
+      const qs = base ? `?base=${encodeURIComponent(base)}` : '';
+      const d = await api('/_workspace/dirs' + qs);
+      state.current = d.current;
+      state.displayPath = d.displayPath;
+      state.parent = d.parent;
+      state.roots = d.roots || [];
+      pathEl.textContent = d.displayPath || d.current;
+      pathEl.title = d.current;
+      upBtn.style.display = d.parent ? '' : 'none';
+      rootsEl.innerHTML = state.roots.map(r =>
+        `<button type="button" class="dir-root-pill${d.current === r.path || d.current.startsWith(r.path + '/') ? ' active' : ''}" data-root="${esc(r.path)}">${esc(r.label)}</button>`
+      ).join('');
+      rootsEl.querySelectorAll('[data-root]').forEach(b => {
+        b.onclick = () => loadDir(b.dataset.root);
+      });
+      const dirs = d.dirs || [];
+      listEl.innerHTML = dirs.length
+        ? dirs.map(x => `
+            <button type="button" class="dir-list-row" data-sub="${esc(x.path)}">
+              ${ICONS.folder}
+              <span class="dir-list-name">${esc(x.name)}</span>
+              ${x.isGit ? '<span class="dir-git-tag">Git</span>' : ''}
+              ${ICONS.chevR}
+            </button>`).join('')
+        : '<div class="appr-desc" style="padding:10px">当前目录暂无子文件夹，可直接在上方输入名称新建，或直接选用此目录。</div>';
+      listEl.querySelectorAll('[data-sub]').forEach(b => {
+        b.onclick = () => loadDir(b.dataset.sub);
+      });
+      if (onSelect) onSelect(state.current, state.displayPath);
+    } catch (err) {
+      listEl.innerHTML = `<div class="appr-desc" style="padding:10px;color:var(--amber)">${esc(err.message)}</div>`;
+    }
+  };
+
+  upBtn.onclick = () => { if (state.parent) loadDir(state.parent); };
+  const doMkdir = async () => {
+    const name = mkInp.value.trim();
+    if (!name) { toast('请先输入新文件夹名称'); mkInp.focus(); return; }
+    mkBtn.disabled = true;
+    try {
+      const res = await post('/_workspace/mkdir', { parentDir: state.current, name });
+      mkInp.value = '';
+      toast(res.existed ? `已选中已有文件夹：${res.name}` : `已新建文件夹：${res.name}`);
+      await loadDir(res.path);
+    } catch (err) {
+      toast('新建失败：' + err.message);
+    } finally {
+      mkBtn.disabled = false;
+    }
+  };
+  mkBtn.onclick = doMkdir;
+  mkInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doMkdir(); } };
+
+  loadDir(initialBase);
+  return { getSelected: () => state.current, getDisplay: () => state.displayPath, reload: loadDir };
+}
+
+function openBindDirSheet(returnTab = 'files') {
+  if (!current) return;
+  const curDir = getCurrentWorkspaceParams().dir || '';
+  openSheet(`
+    <h2><span>绑定会话工作目录</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="appr-desc" style="margin-bottom:8px">选择任意已有文件夹或直接新建目录，绑定后工作台文件、Git 变更和 @ 引用都会切到该目录。</div>
+    <div id="bindDirSlot"></div>
+    <div class="file-sheet-actions" style="margin-top:12px;margin-bottom:0">
+      <button type="button" class="abtn ok" id="bindDirSave" style="flex:1">使用当前所选目录</button>
+      ${customDirByConv[current] ? `<button type="button" class="abtn no" id="bindDirReset">恢复默认</button>` : ''}
+    </div>
+  `);
+  const picker = mountDirPicker($('#bindDirSlot'), { initialBase: normalizeFsPath(curDir) });
+  $('#bindDirSave').onclick = () => {
+    const p = picker.getSelected();
+    if (!p) { toast('请等待目录加载完成'); return; }
+    setCustomDirForConv(current, p);
+    auxCurrentRel = '';
+    toast('已绑定目录：' + (picker.getDisplay() || p));
+    if (convData) refresh();
+    openAuxSheet(returnTab);
+  };
+  if ($('#bindDirReset')) {
+    $('#bindDirReset').onclick = () => {
+      setCustomDirForConv(current, '');
+      auxCurrentRel = '';
+      toast('已恢复默认项目目录');
+      if (convData) refresh();
+      openAuxSheet(returnTab);
+    };
+  }
+}
+
 function openNewSheet() {
   const opts = projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   const mopts = models.filter(m => !m.disabled).map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+  let mode = projects.length ? 'existing' : 'custom';
+  let pickedPath = '';
+  let pickedDisplay = '';
+  let pickerInst = null;
+
   openSheet(`
     <h2><span>开启新对话</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
-    <label class="fld-label">所属项目</label>
-    <select class="fld-input" id="nProj">${opts}</select>
+    <div class="aux-tabs" id="newModeTabs">
+      <button type="button" class="aux-tab${mode === 'existing' ? ' active' : ''}" data-nm="existing">已有项目</button>
+      <button type="button" class="aux-tab${mode === 'custom' ? ' active' : ''}" data-nm="custom">自选 / 新建文件夹</button>
+    </div>
+    <div id="nExistingPane" style="${mode === 'existing' ? '' : 'display:none'}">
+      <label class="fld-label" style="margin-top:4px">所属项目</label>
+      <select class="fld-input" id="nProj">
+        <option value="">不绑定项目（自由对话 / 草稿）</option>
+        ${opts}
+      </select>
+    </div>
+    <div id="nCustomPane" style="${mode === 'custom' ? '' : 'display:none'}">
+      <div class="appr-desc" style="margin:2px 0 7px">浏览 Mac 上的任意文件夹，或直接输入名称新建，创建会话后自动在该目录开工。</div>
+      <div id="nDirSlot"></div>
+    </div>
     <label class="fld-label">模型</label>
     <select class="fld-input" id="nModel"><option value="">推荐默认</option>${mopts}</select>
     <label class="fld-label">第一条消息（可选）</label>
     <textarea class="fld-input" id="nText" rows="3" placeholder="留空则先创建空白会话"></textarea>
     <button class="go-btn" id="nGo" type="button">创建并进入</button>
   `);
+
+  // Pre-select first real project in existing tab while keeping "不绑定项目" easily selectable at top
+  if (projects.length && $('#nProj')) $('#nProj').value = projects[0].id;
+
+  const ensurePicker = () => {
+    if (pickerInst) return;
+    pickerInst = mountDirPicker($('#nDirSlot'), {
+      onSelect: (absPath, disp) => {
+        pickedPath = absPath;
+        pickedDisplay = disp;
+      },
+    });
+  };
+  if (mode === 'custom') ensurePicker();
+
+  $$('#newModeTabs .aux-tab').forEach(btn => {
+    btn.onclick = () => {
+      mode = btn.dataset.nm;
+      $$('#newModeTabs .aux-tab').forEach(b => b.classList.toggle('active', b === btn));
+      $('#nExistingPane').style.display = mode === 'existing' ? '' : 'none';
+      $('#nCustomPane').style.display = mode === 'custom' ? '' : 'none';
+      if (mode === 'custom') ensurePicker();
+    };
+  });
+
   $('#nGo').onclick = async () => {
     const btn = $('#nGo');
+    const rawText = $('#nText').value.trim();
+    const model = $('#nModel').value || undefined;
+    let projectId = undefined;
+    let customPath = '';
+    let matchedProject = null;
+
+    if (mode === 'existing') {
+      projectId = $('#nProj').value || undefined;
+    } else {
+      customPath = normalizeFsPath(pickedPath || (pickerInst ? pickerInst.getSelected() : ''));
+      if (!customPath) {
+        toast('请先选择或新建一个文件夹');
+        return;
+      }
+      matchedProject = projects.find(p => p.uri && normalizeFsPath(p.uri) === customPath) || null;
+      projectId = matchedProject ? matchedProject.id : undefined;
+    }
+
+    const needDirInject = Boolean(customPath && !matchedProject);
+    const initialText = rawText
+      ? (needDirInject
+          ? `[工作目录：${customPath}]\n请将本次任务的工作目录设为 \`${customPath}\`，后续文件读写与命令都在该目录下进行。\n\n${rawText}`
+          : rawText)
+      : undefined;
+
     btn.disabled = true; btn.textContent = '创建中…';
     try {
-      const d = await post('/api/conversations/new', {
-        projectId: $('#nProj').value,
-        model: $('#nModel').value || undefined,
-        text: $('#nText').value.trim() || undefined,
-      });
+      let d;
+      try {
+        d = await post('/api/conversations/new', { projectId, model, text: initialText });
+      } catch (firstErr) {
+        // Fallback if upstream strictly requires a non-empty projectId
+        if (!projectId && projects.length && /project/i.test(firstErr.message || '')) {
+          const fallbackProj = projects.find(p => /scratch|playground|outside/i.test(p.name || p.id)) || projects[0];
+          d = await post('/api/conversations/new', { projectId: fallbackProj.id, model, text: initialText });
+        } else {
+          throw firstErr;
+        }
+      }
+      if (customPath && d?.id) {
+        setCustomDirForConv(d.id, customPath);
+        if (needDirInject && !rawText) {
+          pendingDirPrefixByConv[d.id] = customPath;
+          saveCache('ag_pending_dir_prefix_v1', pendingDirPrefixByConv);
+        }
+      }
       closeSheet();
-      toast('会话已创建');
+      toast(customPath ? `会话已创建（目录：${pickedDisplay || customPath.split('/').pop()}）` : '会话已创建');
       await Promise.all([loadRefs(), fetchList(true)]);
       openConv(d.id);
     } catch (e) {
