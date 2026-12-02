@@ -6,7 +6,9 @@ Self-hosted mobile-first PWA & authenticated reverse proxy for monitoring and co
 
 - **Minimalist Light & Dark Botanical UI** (`public/index.html`, `public/manifest.webmanifest`, `public/sw.js`):
   - Mobile-optimized conversation view with compact process folding (tool calls, internal system notices, subagent handoffs, and short transitional updates collapse to a single line by default; toggleable in Settings).
-  - Collapsible project groups on Home, search & status filters, pin/archive/rename, and Stop + auto-refill re-editing of user prompts.
+  - **Mobile Auxiliary Pane** (4 tabs: Artifacts browser, Git Files Changed + Unified Diff viewer, Workspace File Browser with `@` path insertion, and Subagents & Background Tasks).
+  - **Composer Power Tools**: `/` Slash Commands & installed Skills menu, `@` File / Conversation / Skill mention autocomplete, Web Speech voice dictation, Stop + auto-refill prompt re-editing, in-chat full-text search, and one-tap Markdown export.
+  - Collapsible project groups on Home, search & status filters, pin/archive/rename, and local Skills/Plugins/MCP read-only catalog in Settings.
   - Inline image/video/audio rendering, proper nested & loose ordered-list Markdown rendering, and in-app File Preview Sheet (code with line numbers & `#L` highlight, Markdown preview/source toggle, images, HTTP 206 Range video/audio playback, PDF viewer, pure-JS ZIP archive listing, and safe attachment download).
 - **Authenticated Performance & Push Gateway** (`auth-proxy.mjs`):
   - HMAC-SHA256 `HttpOnly` / `Secure` 30-day session cookies + per-IP brute-force cooldown.

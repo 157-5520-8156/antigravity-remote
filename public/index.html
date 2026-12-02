@@ -2261,6 +2261,173 @@
   }
   .sub-tool-pill b { color: var(--green); font-weight: 600; }
 
+  /* Auxiliary Pane (Artifacts, Git Diff, Files, Activity) + Composer / and @ Popover + Voice */
+  .aux-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--surface-2);
+    margin-bottom: 10px;
+  }
+  .aux-tab {
+    flex: 1;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 6px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all .14s;
+  }
+  .aux-tab.active {
+    background: var(--surface);
+    color: var(--green);
+    border-color: var(--border);
+    box-shadow: var(--shadow-xs);
+  }
+  .aux-body { max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .aux-crumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 6px 9px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+  .aux-crumb-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aux-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8.5px 10px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    margin-bottom: 6px;
+    width: 100%;
+    text-align: left;
+    transition: background .12s, border-color .12s;
+  }
+  .aux-item:hover { border-color: var(--border-strong); background: var(--bg); }
+  .aux-thumb {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--bg);
+  }
+  .aux-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    color: var(--green);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--mono);
+    flex-shrink: 0;
+  }
+  .aux-ico.dir { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+  .aux-main { flex: 1; min-width: 0; }
+  .aux-name { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aux-sub { font-size: 11.2px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+  .aux-act {
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--green-border);
+    background: var(--green-soft);
+    color: var(--green);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .diff-badge { font-family: var(--mono); font-size: 11px; font-weight: 700; display: inline-flex; gap: 5px; flex-shrink: 0; }
+  .diff-badge .add { color: var(--green); }
+  .diff-badge .del { color: var(--red); }
+  .diff-box {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    max-height: 54dvh;
+    overflow: auto;
+    font-family: var(--mono);
+    font-size: 11.6px;
+    line-height: 1.54;
+    padding: 6px 0;
+  }
+  .dline { padding: 0 10px; white-space: pre; color: var(--code-ink); }
+  .dline.add { background: rgba(43, 107, 74, 0.13); color: var(--green); }
+  .dline.del { background: rgba(188, 69, 78, 0.12); color: var(--red); }
+  .dline.hunk { background: var(--surface-2); color: var(--muted); font-weight: 600; padding-top: 3px; padding-bottom: 3px; }
+  .dock { position: relative; }
+  .dock-quick { display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
+  .qchip {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    border-radius: 7px;
+    padding: 2px 7px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .qchip:hover, .qchip.active { background: var(--green-soft); border-color: var(--green-border); color: var(--green); }
+  .suggest-pop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    box-shadow: var(--shadow-md);
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 6px;
+    z-index: 25;
+  }
+  .sug-head { font-size: 10.8px; font-weight: 700; color: var(--muted); padding: 3px 8px 5px; display: flex; justify-content: space-between; }
+  .sug-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    border-radius: 9px;
+    padding: 7px 9px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sug-item:hover, .sug-item.sel { background: var(--green-soft); }
+  .sug-cmd { font-family: var(--mono); font-size: 12.2px; font-weight: 700; color: var(--green); flex-shrink: 0; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sug-desc { font-size: 11.5px; color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .circ-btn.rec { background: var(--red-soft); border-color: rgba(188,69,78,0.35); color: var(--red); animation: breathe 1.1s ease-in-out infinite; }
+  .msg-flash { animation: msgFlash 1.6s ease; }
+  @keyframes msgFlash { 0%, 25% { background: var(--green-soft); border-radius: 14px; } 100% { background: transparent; } }
+  .cat-sec-t { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 10px 0 6px; letter-spacing: 0.03em; }
+  .cat-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cat-pill { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--ink-2); }
+
   @media (min-width: 861px) {
     .overlay { align-items: center; padding: 20px; }
     .sheet { border-radius: 20px; border-bottom: 1px solid var(--border-strong); padding-bottom: 18px; }
@@ -2336,6 +2503,9 @@
         <div class="bar-sub" id="chatSub">与桌面端实时双向同步</div>
       </div>
       <span class="pill-status" id="status" style="display:none"><span class="dot"></span><span id="statusTxt"></span></span>
+      <button class="icon-btn" id="auxBtn" style="display:none" title="工作台（产物 / 变更 / 文件 / 子代理）" aria-label="工作台">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      </button>
       <button class="icon-btn" id="convMenu" style="display:none" title="会话选项" aria-label="会话选项">
         <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>
       </button>
@@ -2365,12 +2535,19 @@
 
     <div class="dock-outer" id="dockOuter" style="display:none">
       <div class="dock">
+        <div id="suggestPop" class="suggest-pop" style="display:none"></div>
         <div class="dock-top">
-          <button class="model-chip" id="modelBtn" type="button">
-            <svg class="ico xs" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
-            <span id="modelTxt">默认模型</span>
-            <svg class="ico xs" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
+          <div style="display:flex;align-items:center;gap:5px;min-width:0">
+            <button class="model-chip" id="modelBtn" type="button">
+              <svg class="ico xs" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+              <span id="modelTxt">默认模型</span>
+              <svg class="ico xs" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <span class="dock-quick">
+              <button class="qchip" id="slashBtn" type="button" title="斜杠命令 / Skills">/</button>
+              <button class="qchip" id="mentionBtn" type="button" title="@ 引用文件或会话">@</button>
+            </span>
+          </div>
           <div class="run-pills" id="runPills" style="display:none">
             <button class="rpill steer" id="steer" type="button">插话</button>
             <button class="rpill queue" id="queue" type="button">排队</button>
@@ -2384,7 +2561,10 @@
           <label class="circ-btn" id="attach" for="fileInput" title="添加图片或文件" aria-label="添加图片或文件">
             <svg class="ico" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
           </label>
-          <textarea id="input" rows="1" placeholder="写下你的想法，继续这个对话…"></textarea>
+          <textarea id="input" rows="1" placeholder="写下你的想法，输入 / 命令或 @ 文件…"></textarea>
+          <button class="circ-btn" id="voiceBtn" type="button" title="语音输入" aria-label="语音输入" style="display:none">
+            <svg class="ico sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+          </button>
           <button class="circ-btn stop" id="stop" type="button" title="停止任务" style="display:none">
             <svg class="ico sm" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
           </button>
@@ -2436,6 +2616,11 @@ const lastSentByConv = new Map();
 const stoppedStepByConv = new Map();
 let compactProcess = localStorage.getItem('ag_compact_process') !== '0';
 let liveActivityExpanded = false;
+let localCatalog = { slashCommands: [], skills: [], plugins: [], rules: [], mcpServers: [] };
+let auxCurrentTab = 'artifacts';
+let auxCurrentRel = '';
+let suggestState = { open: false, mode: '', start: 0, query: '', items: [], sel: 0 };
+let mentionSearchTimer = null;
 
 const ICONS = {
   leaf: '<svg class="ico xs" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
@@ -2471,11 +2656,22 @@ try {
 } catch {}
 
 /* ---------- API & Helpers ---------- */
-async function api(path, opts) {
-  const r = await fetch(path, opts);
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-  return d;
+async function api(path, opts = {}) {
+  const isPost = (opts.method || 'GET').toUpperCase() !== 'GET';
+  const timeoutMs = opts.timeoutMs || (isPost ? 25000 : 12000);
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const r = await fetch(path, ctrl ? { ...opts, signal: ctrl.signal } : opts);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    return d;
+  } catch (err) {
+    if (err?.name === 'AbortError') throw new Error('请求超时，正在重连');
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 const post = (path, body) => api(path, {
   method: 'POST',
@@ -2964,7 +3160,11 @@ function loadCache(key, fallback) {
 }
 
 async function loadRefs() {
-  const [mRes, pRes] = await Promise.allSettled([api('/api/models'), api('/api/projects')]);
+  const [mRes, pRes, cRes] = await Promise.allSettled([
+    api('/api/models'),
+    api('/api/projects'),
+    api('/_catalog/meta'),
+  ]);
   if (mRes.status === 'fulfilled' && Array.isArray(mRes.value.models)) {
     models = mRes.value.models;
     saveCache('ag_cache_models', models);
@@ -2972,6 +3172,10 @@ async function loadRefs() {
   if (pRes.status === 'fulfilled' && Array.isArray(pRes.value.projects)) {
     projects = pRes.value.projects;
     saveCache('ag_cache_projects', projects);
+  }
+  if (cRes.status === 'fulfilled' && cRes.value && Array.isArray(cRes.value.slashCommands)) {
+    localCatalog = cRes.value;
+    saveCache('ag_cache_catalog', localCatalog);
   }
 }
 function modelLabel(id) {
@@ -3406,8 +3610,12 @@ async function openConv(id) {
   renderedApprovals.clear();
   $('#approvals').innerHTML = '';
   $('#dockOuter').style.display = '';
+  $('#auxBtn').style.display = '';
   $('#convMenu').style.display = '';
   $('#status').style.display = '';
+  auxCurrentRel = '';
+  closeSuggest();
+  disarmStopBtn();
   $('#app').classList.add('in-chat');
   stickBottom = true;
   updateJumpBtn();
@@ -3507,9 +3715,10 @@ async function refresh() {
     $('#modelTxt').textContent = modelLabel(selModel);
 
     $('#stop').style.display = run ? '' : 'none';
+    if (!run) disarmStopBtn();
     $('#runPills').style.display = run ? 'flex' : 'none';
-    $('#send').title = run ? '插话发送' : '发送';
-    $('#input').placeholder = run ? '运行中：输入内容可插话或排队…' : '写下你的想法，继续这个对话…';
+    $('#send').title = run ? '排队发送（不打断当前执行）' : '发送';
+    $('#input').placeholder = run ? '运行中：直接发送会排队；如需打断请点上方「插话」…' : '写下你的想法，输入 / 命令或 @ 文件…';
 
     const metaItem = allConversations.find(x => x.id === targetId);
     const projName = metaItem?.projectName || '';
@@ -4244,7 +4453,8 @@ async function doSend(strategy) {
   if ((!text && !atts.length) || !current) return;
 
   const isRunning = (convData?.status || '').includes('RUNNING');
-  const finalStrategy = strategy || (isRunning ? 'steer' : undefined);
+  // Default to safe 'queue' while running so sending a message from mobile never accidentally interrupts an active turn
+  const finalStrategy = strategy || (isRunning ? 'queue' : undefined);
   const images = atts.filter(a => a.mimeType.startsWith('image/'));
   const files = atts.filter(a => !a.mimeType.startsWith('image/'));
   const sentSnapshot = { text, atts: pendingAtts.map(a => ({ ...a })), sentAt: Date.now() };
@@ -4276,9 +4486,31 @@ async function doSend(strategy) {
 $('#send').onclick = () => doSend();
 $('#queue').onclick = () => doSend('queue');
 $('#steer').onclick = () => doSend('steer');
+
+let stopArmedTimer = null;
+let stopArmed = false;
+function disarmStopBtn() {
+  stopArmed = false;
+  clearTimeout(stopArmedTimer);
+  stopArmedTimer = null;
+  const b = $('#stop');
+  if (!b) return;
+  b.classList.remove('rec');
+  b.title = '停止任务';
+}
 $('#stop').onclick = async () => {
   const convId = current;
   if (!convId) return;
+  if (!stopArmed) {
+    stopArmed = true;
+    $('#stop').classList.add('rec');
+    $('#stop').title = '再点一次确认停止';
+    toast('再点一次红色按钮以确认停止（防止误触）', 2800);
+    clearTimeout(stopArmedTimer);
+    stopArmedTimer = setTimeout(disarmStopBtn, 3200);
+    return;
+  }
+  disarmStopBtn();
   const lastPrompt = findLastUserPrompt(convId);
   $('#stop').disabled = true;
   try {
@@ -4307,6 +4539,30 @@ $('#stop').onclick = async () => {
   }
 };
 $('#input').addEventListener('keydown', e => {
+  if (suggestState.open) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      suggestState.sel = (suggestState.sel + 1) % Math.max(1, suggestState.items.length);
+      renderSuggestPop();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      suggestState.sel = (suggestState.sel - 1 + Math.max(1, suggestState.items.length)) % Math.max(1, suggestState.items.length);
+      renderSuggestPop();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeSuggest();
+      return;
+    }
+    if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing && suggestState.items.length) {
+      e.preventDefault();
+      applySuggest(suggestState.items[suggestState.sel]);
+      return;
+    }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     doSend();
@@ -4322,7 +4578,208 @@ function autoGrow() {
   t.style.height = Math.min(t.scrollHeight, 128) + 'px';
   syncSendBtn();
 }
-$('#input').addEventListener('input', autoGrow);
+$('#input').addEventListener('input', () => {
+  autoGrow();
+  updateSuggestFromInput();
+});
+
+/* ---------- Slash Commands (/), @ Mentions & Voice Dictation ---------- */
+function getCurrentWorkspaceParams() {
+  const meta = allConversations.find(x => x.id === current);
+  const proj = projects.find(p => p.id === meta?.projectId || (meta?.projectName && p.name === meta.projectName));
+  return {
+    dir: proj?.uri || '',
+    project: meta?.projectName || proj?.name || meta?.workspace || '',
+  };
+}
+function wsQueryString(extra = {}) {
+  const { dir, project } = getCurrentWorkspaceParams();
+  const qs = new URLSearchParams();
+  if (dir) qs.set('dir', dir);
+  if (project) qs.set('project', project);
+  for (const [k, v] of Object.entries(extra)) {
+    if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+  }
+  return qs.toString();
+}
+function closeSuggest() {
+  suggestState.open = false;
+  suggestState.items = [];
+  const pop = $('#suggestPop');
+  if (pop) { pop.style.display = 'none'; pop.innerHTML = ''; }
+  $('#slashBtn')?.classList.remove('active');
+  $('#mentionBtn')?.classList.remove('active');
+}
+function renderSuggestPop() {
+  const pop = $('#suggestPop');
+  if (!pop || !suggestState.open) return;
+  const items = suggestState.items;
+  const headTitle = suggestState.mode === '/' ? '斜杠命令与本地 Skills' : '@ 引用文件、会话或技能';
+  if (!items.length) {
+    pop.innerHTML = `<div class="sug-head"><span>${headTitle}</span><span>无匹配项</span></div>`;
+    pop.style.display = '';
+    return;
+  }
+  pop.innerHTML =
+    `<div class="sug-head"><span>${headTitle}</span><span>点击插入</span></div>` +
+    items.map((it, idx) =>
+      `<button type="button" class="sug-item${idx === suggestState.sel ? ' sel' : ''}" data-sug-idx="${idx}">` +
+      `<span class="sug-cmd">${esc(it.label)}</span>` +
+      `<span class="sug-desc">${esc(it.desc || '')}</span>` +
+      `</button>`
+    ).join('');
+  pop.style.display = '';
+  pop.querySelectorAll('[data-sug-idx]').forEach(btn => {
+    btn.onmousedown = (ev) => ev.preventDefault();
+    btn.onclick = () => applySuggest(items[Number(btn.dataset.sugIdx)]);
+  });
+}
+function applySuggest(item) {
+  if (!item) return;
+  const inp = $('#input');
+  const val = inp.value;
+  const caret = inp.selectionStart ?? val.length;
+  const before = val.slice(0, suggestState.start);
+  const after = val.slice(caret);
+  const inserted = item.insert;
+  inp.value = before + inserted + after;
+  const pos = (before + inserted).length;
+  closeSuggest();
+  autoGrow();
+  inp.focus();
+  try { inp.setSelectionRange(pos, pos); } catch {}
+}
+function insertTriggerAtCursor(ch) {
+  const inp = $('#input');
+  if (suggestState.open && suggestState.mode === ch) { closeSuggest(); return; }
+  const val = inp.value;
+  const pos = inp.selectionStart ?? val.length;
+  const needSpace = pos > 0 && !/\s/.test(val[pos - 1]);
+  const add = (needSpace ? ' ' : '') + ch;
+  inp.value = val.slice(0, pos) + add + val.slice(pos);
+  const nextPos = pos + add.length;
+  autoGrow();
+  inp.focus();
+  try { inp.setSelectionRange(nextPos, nextPos); } catch {}
+  updateSuggestFromInput();
+}
+function updateSuggestFromInput() {
+  const inp = $('#input');
+  const val = inp.value;
+  const pos = inp.selectionStart ?? val.length;
+  const before = val.slice(0, pos);
+
+  // Match /command at start of input or after whitespace
+  const sm = before.match(/(?:^|\s)(\/[^\s/]*)$/);
+  if (sm) {
+    const q = sm[1].slice(1).toLowerCase();
+    const start = pos - sm[1].length;
+    const cmds = (localCatalog.slashCommands || []).map(c => ({
+      label: c.cmd,
+      desc: c.desc,
+      insert: c.cmd + ' ',
+    }));
+    const sks = (localCatalog.skills || []).map(s => ({
+      label: '/' + s.name,
+      desc: `${s.source} · ${s.description || 'Skill'}`,
+      insert: `请使用 ${s.name} skill：`,
+    }));
+    const list = [...cmds, ...sks].filter(x => !q || x.label.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q)).slice(0, 14);
+    suggestState = { open: true, mode: '/', start, query: q, items: list, sel: 0 };
+    $('#slashBtn')?.classList.add('active');
+    $('#mentionBtn')?.classList.remove('active');
+    renderSuggestPop();
+    return;
+  }
+
+  // Match @mention
+  const am = before.match(/(?:^|\s)(@[^\s@]*)$/);
+  if (am) {
+    const q = am[1].slice(1);
+    const ql = q.toLowerCase();
+    const start = pos - am[1].length;
+    const baseItems = [];
+    for (const c of allConversations.filter(x => !x.archived && x.id !== current).slice(0, 20)) {
+      if (!ql || (c.title || '').toLowerCase().includes(ql) || (c.projectName || '').toLowerCase().includes(ql)) {
+        baseItems.push({
+          label: `💬 ${c.title}`,
+          desc: c.projectName || '会话',
+          insert: `[${c.title}](conversation://${c.id}) `,
+        });
+      }
+      if (baseItems.length >= 4) break;
+    }
+    for (const s of (localCatalog.skills || [])) {
+      if (!ql || s.name.toLowerCase().includes(ql)) {
+        baseItems.push({ label: `✦ ${s.name}`, desc: `Skill · ${s.source}`, insert: `@${s.name} ` });
+      }
+    }
+    suggestState = { open: true, mode: '@', start, query: q, items: baseItems.slice(0, 10), sel: 0 };
+    $('#mentionBtn')?.classList.add('active');
+    $('#slashBtn')?.classList.remove('active');
+    renderSuggestPop();
+
+    clearTimeout(mentionSearchTimer);
+    const { dir, project } = getCurrentWorkspaceParams();
+    if (dir || project) {
+      mentionSearchTimer = setTimeout(async () => {
+        try {
+          const res = await api('/_workspace/search?' + wsQueryString({ q }));
+          if (!suggestState.open || suggestState.mode !== '@' || suggestState.query !== q) return;
+          const fileItems = (res.items || []).slice(0, 10).map(f => ({
+            label: `📄 ${f.relPath}`,
+            desc: res.rootName || '文件',
+            insert: `@${f.relPath} `,
+          }));
+          suggestState.items = [...fileItems, ...baseItems].slice(0, 14);
+          suggestState.sel = 0;
+          renderSuggestPop();
+        } catch {}
+      }, 140);
+    }
+    return;
+  }
+
+  if (suggestState.open) closeSuggest();
+}
+$('#slashBtn').onclick = () => insertTriggerAtCursor('/');
+$('#mentionBtn').onclick = () => insertTriggerAtCursor('@');
+
+// Optional Web Speech API voice input (auto-hidden when browser does not support it)
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const vBtn = $('#voiceBtn');
+  if (!SR || !vBtn) return;
+  vBtn.style.display = '';
+  let rec = null;
+  let active = false;
+  vBtn.onclick = () => {
+    if (active && rec) { try { rec.stop(); } catch {} return; }
+    try {
+      rec = new SR();
+      rec.lang = 'zh-CN';
+      rec.interimResults = false;
+      rec.continuous = false;
+      rec.onstart = () => { active = true; vBtn.classList.add('rec'); toast('请开始说话…'); };
+      rec.onresult = (ev) => {
+        const transcript = Array.from(ev.results).map(r => r[0]?.transcript || '').join('').trim();
+        if (transcript) {
+          const inp = $('#input');
+          inp.value = inp.value ? `${inp.value} ${transcript}` : transcript;
+          autoGrow();
+          inp.focus();
+        }
+      };
+      rec.onerror = (ev) => { toast('语音识别失败：' + (ev.error || '未知错误')); };
+      rec.onend = () => { active = false; vBtn.classList.remove('rec'); };
+      rec.start();
+    } catch (err) {
+      active = false;
+      vBtn.classList.remove('rec');
+      toast('无法启动语音：' + err.message);
+    }
+  };
+})();
 
 $('#fileInput').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 $('#input').addEventListener('paste', e => {
@@ -4711,27 +5168,346 @@ function handleRichLinkClick(e, fromSheet = false) {
 $('#msgs').addEventListener('click', (e) => handleRichLinkClick(e, false));
 $('#sheet').addEventListener('click', (e) => handleRichLinkClick(e, true));
 
+/* ---------- Auxiliary Pane (Artifacts, Git Diff, Workspace Files, Activity), In-Chat Search & Export ---------- */
+async function openDiffSheet(relFile, backTab = 'diff') {
+  openSheet(`
+    <h2><span>变更详情</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="file-sheet-path">${esc(relFile)}</div>
+    <div class="file-sheet-actions">
+      <button type="button" class="abtn ok2" id="diffBack">返回工作台</button>
+      <button type="button" class="abtn ok2" id="diffOpenFile" style="display:none">查看原文件</button>
+      <button type="button" class="abtn ok2" id="diffCopy" style="display:none">复制 Diff</button>
+    </div>
+    <div id="diffBody" class="appr-desc">正在读取 Git 变更…</div>
+  `);
+  $('#diffBack').onclick = () => openAuxSheet(backTab);
+  try {
+    const d = await api('/_workspace/diff?' + wsQueryString({ file: relFile }));
+    const el = $('#diffBody');
+    if (!el) return;
+    if (d.absPath) {
+      const of = $('#diffOpenFile');
+      of.style.display = '';
+      of.onclick = () => openFileSheet(d.absPath, relFile.split('/').pop());
+    }
+    const raw = d.diff || '';
+    if (!raw.trim()) {
+      el.innerHTML = '<div class="appr-desc">该文件暂无可展示的文本差异。</div>';
+      return;
+    }
+    const cp = $('#diffCopy');
+    cp.style.display = '';
+    cp.onclick = () => copyText(raw).then(() => toast('Diff 已复制'));
+    const lines = raw.split('\n').slice(0, 1200);
+    el.innerHTML = `<div class="diff-box">${lines.map(ln => {
+      const cls = ln.startsWith('@@') ? 'hunk' : (ln.startsWith('+') && !ln.startsWith('+++')) ? 'add' : (ln.startsWith('-') && !ln.startsWith('---')) ? 'del' : '';
+      return `<div class="dline ${cls}">${esc(ln)}</div>`;
+    }).join('')}${d.truncated ? '<div class="dline hunk">…（差异过长，已截断前 160KB）</div>' : ''}</div>`;
+  } catch (err) {
+    if ($('#diffBody')) $('#diffBody').innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
+  }
+}
+
+async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
+  if (!current) return;
+  auxCurrentTab = initialTab;
+  const subCount = (convActivity?.subagents || []).length;
+  openSheet(`
+    <h2><span>会话工作台</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="aux-tabs" id="auxTabs">
+      <button type="button" class="aux-tab${auxCurrentTab === 'artifacts' ? ' active' : ''}" data-tab="artifacts">产物</button>
+      <button type="button" class="aux-tab${auxCurrentTab === 'diff' ? ' active' : ''}" data-tab="diff">变更</button>
+      <button type="button" class="aux-tab${auxCurrentTab === 'files' ? ' active' : ''}" data-tab="files">项目文件</button>
+      <button type="button" class="aux-tab${auxCurrentTab === 'activity' ? ' active' : ''}" data-tab="activity">子代理${subCount ? ` (${subCount})` : ''}</button>
+    </div>
+    <div id="auxBody" class="aux-body"><div class="appr-desc">加载中…</div></div>
+  `);
+
+  const insertPathToInput = (relPath) => {
+    closeSheet();
+    const inp = $('#input');
+    const add = `@${relPath} `;
+    inp.value = inp.value ? `${inp.value.trimEnd()} ${add}` : add;
+    autoGrow();
+    inp.focus();
+    toast('已插入路径到输入框');
+  };
+
+  const renderTab = async (tab) => {
+    auxCurrentTab = tab;
+    $$('#auxTabs .aux-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    const body = $('#auxBody');
+    if (!body) return;
+    body.innerHTML = '<div class="appr-desc">正在读取…</div>';
+
+    if (tab === 'artifacts') {
+      try {
+        const d = await api(`/_workspace/artifacts/${current}`);
+        if (!$('#auxBody') || auxCurrentTab !== 'artifacts') return;
+        const items = d.items || [];
+        if (!items.length) {
+          body.innerHTML = '<div class="appr-desc">该会话暂无独立产物（生成的图片、文档、截图与草稿脚本都会汇总在此）。</div>';
+          return;
+        }
+        body.innerHTML = items.map(it => `
+          <button type="button" class="aux-item" data-file-uri="${esc(it.path)}" data-file-label="${esc(it.name)}">
+            ${it.kind === 'image'
+              ? `<img class="aux-thumb" src="${esc(it.rawUrl)}" alt="" loading="lazy" decoding="async">`
+              : `<span class="aux-ico">${esc((it.ext || '.file').replace(/^\./, '').slice(0, 4).toUpperCase() || 'FILE')}</span>`
+            }
+            <div class="aux-main">
+              <div class="aux-name">${esc(it.name)}</div>
+              <div class="aux-sub">${esc(it.group)} · ${fmtSize(it.size)} · ${esc(relTime(it.updatedAt))}</div>
+            </div>
+          </button>
+        `).join('');
+      } catch (err) {
+        body.innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
+      }
+      return;
+    }
+
+    if (tab === 'diff') {
+      try {
+        const d = await api('/_workspace/diff?' + wsQueryString());
+        if (!$('#auxBody') || auxCurrentTab !== 'diff') return;
+        if (!d.isGit) {
+          body.innerHTML = `<div class="appr-desc">当前项目（${esc(d.rootName || '未绑定目录')}）不是 Git 仓库，暂无变更记录。</div>`;
+          return;
+        }
+        const files = d.files || [];
+        const head = `<div class="aux-crumb"><span class="aux-crumb-path">分支 ${esc(d.branch || 'HEAD')} · ${esc(d.rootName)}</span><span>${files.length} 个变更</span></div>`;
+        if (!files.length) {
+          body.innerHTML = head + '<div class="appr-desc">工作区干净，暂无未提交的文件修改。</div>';
+          return;
+        }
+        body.innerHTML = head + files.map(f => `
+          <button type="button" class="aux-item" data-diff-file="${esc(f.path)}">
+            <span class="aux-ico${f.status === 'A' ? '' : f.status === 'D' ? ' dir' : ''}">${esc(f.status)}</span>
+            <div class="aux-main">
+              <div class="aux-name">${esc(f.path.split('/').pop())}</div>
+              <div class="aux-sub">${esc(f.path)}${f.untracked ? ' · 新文件' : f.staged ? ' · 已暂存' : ''}</div>
+            </div>
+            <span class="diff-badge">
+              ${f.added ? `<span class="add">+${f.added}</span>` : ''}
+              ${f.deleted ? `<span class="del">-${f.deleted}</span>` : ''}
+            </span>
+          </button>
+        `).join('');
+        body.querySelectorAll('[data-diff-file]').forEach(btn => {
+          btn.onclick = () => openDiffSheet(btn.dataset.diffFile, 'diff');
+        });
+      } catch (err) {
+        body.innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
+      }
+      return;
+    }
+
+    if (tab === 'files') {
+      const loadTree = async (rel = auxCurrentRel) => {
+        auxCurrentRel = rel;
+        body.innerHTML = '<div class="appr-desc">正在读取目录…</div>';
+        try {
+          const d = await api('/_workspace/tree?' + wsQueryString({ rel }));
+          if (!$('#auxBody') || auxCurrentTab !== 'files') return;
+          const crumb = `
+            <div class="aux-crumb">
+              ${d.parentRel !== null ? `<button type="button" class="aux-act" id="treeUp">返回上级</button>` : ''}
+              <span class="aux-crumb-path">${esc(d.rootName + (d.rel ? '/' + d.rel : ''))}</span>
+              <span>${(d.entries || []).length} 项</span>
+            </div>`;
+          const ents = d.entries || [];
+          body.innerHTML = crumb + (ents.length ? ents.map(e => `
+            <div class="aux-item" style="padding:7px 9px">
+              <button type="button" style="flex:1;min-width:0;display:flex;align-items:center;gap:9px;border:0;background:transparent;padding:0;text-align:left;cursor:pointer" ${e.isDir ? `data-tree-dir="${esc(e.relPath)}"` : `data-file-uri="${esc(e.path)}" data-file-label="${esc(e.name)}"`}>
+                <span class="aux-ico${e.isDir ? ' dir' : ''}">${e.isDir ? 'DIR' : esc((e.ext || '.f').replace(/^\./, '').slice(0, 4).toUpperCase())}</span>
+                <div class="aux-main">
+                  <div class="aux-name">${esc(e.name)}</div>
+                  <div class="aux-sub">${e.isDir ? '文件夹' : fmtSize(e.size)}</div>
+                </div>
+              </button>
+              ${!e.isDir ? `<button type="button" class="aux-act" data-mention-path="${esc(e.relPath)}" title="引用到输入框">@引用</button>` : ''}
+            </div>
+          `).join('') : '<div class="appr-desc">该目录为空。</div>');
+          const upBtn = $('#treeUp');
+          if (upBtn) upBtn.onclick = () => loadTree(d.parentRel);
+          body.querySelectorAll('[data-tree-dir]').forEach(b => {
+            b.onclick = () => loadTree(b.dataset.treeDir);
+          });
+          body.querySelectorAll('[data-mention-path]').forEach(b => {
+            b.onclick = () => insertPathToInput(b.dataset.mentionPath);
+          });
+        } catch (err) {
+          body.innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
+        }
+      };
+      await loadTree(auxCurrentRel);
+      return;
+    }
+
+    if (tab === 'activity') {
+      const subs = convActivity?.subagents || [];
+      const tasks = convActivity?.activeTasks || [];
+      const stMap = { running: '运行中', done: '已完成', killed: '已结束', idle: '待命' };
+      if (!subs.length && !tasks.length) {
+        body.innerHTML = '<div class="appr-desc">当前会话暂无子代理或后台任务记录。</div>';
+        return;
+      }
+      body.innerHTML =
+        tasks.map(t => `
+          <div class="aux-item">
+            <span class="aux-ico dir">TASK</span>
+            <div class="aux-main">
+              <div class="aux-name">${esc(t.description || t.id)}</div>
+              <div class="aux-sub">后台任务运行中</div>
+            </div>
+          </div>
+        `).join('') +
+        subs.map(s => `
+          <button type="button" class="aux-item" data-sub-id="${esc(s.id)}">
+            <span class="aux-ico">${s.status === 'running' ? 'RUN' : 'SUB'}</span>
+            <div class="aux-main">
+              <div class="aux-name">${esc(s.role || 'Subagent')}</div>
+              <div class="aux-sub">${esc(stMap[s.status] || s.status)} · ${s.steps || 0} 步${s.lastAction ? ' · ' + esc(s.lastAction) : ''}</div>
+            </div>
+          </button>
+        `).join('');
+    }
+  };
+
+  $$('#auxTabs .aux-tab').forEach(btn => {
+    btn.onclick = () => renderTab(btn.dataset.tab);
+  });
+  renderTab(auxCurrentTab);
+}
+$('#auxBtn').onclick = () => openAuxSheet();
+
+function openChatSearchSheet() {
+  if (!convData?.steps?.length) { toast('暂无可搜索的消息'); return; }
+  openSheet(`
+    <h2><span>会话内搜索</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <input type="search" class="fld-input" id="chatSearchInp" placeholder="输入关键词搜索当前会话消息…" style="margin-bottom:10px">
+    <div id="chatSearchRes" class="aux-body"><div class="appr-desc">已加载最近 ${convData.steps.length} 步，输入关键词即时筛选。</div></div>
+  `);
+  const inp = $('#chatSearchInp');
+  const resEl = $('#chatSearchRes');
+  setTimeout(() => inp.focus(), 60);
+  const runSearch = () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) {
+      resEl.innerHTML = `<div class="appr-desc">已加载最近 ${convData.steps.length} 步，输入关键词即时筛选。</div>`;
+      return;
+    }
+    const hits = [];
+    for (const s of (convData.steps || [])) {
+      if (s.role !== 'user' && s.role !== 'agent') continue;
+      const txt = String(s.text || '');
+      const pos = txt.toLowerCase().indexOf(q);
+      if (pos === -1) continue;
+      const start = Math.max(0, pos - 26);
+      const snippet = (start > 0 ? '…' : '') + txt.slice(start, pos + q.length + 54).replace(/\s+/g, ' ') + '…';
+      hits.push({ idx: s.idx, role: s.role, snippet });
+    }
+    if (!hits.length) {
+      resEl.innerHTML = '<div class="appr-desc">未找到匹配内容（如需搜更早内容，可先点顶部「加载更早消息」）。</div>';
+      return;
+    }
+    resEl.innerHTML = hits.reverse().slice(0, 40).map(h => `
+      <button type="button" class="aux-item" data-jump-idx="${h.idx}">
+        <span class="aux-ico${h.role === 'user' ? ' dir' : ''}">${h.role === 'user' ? '我' : 'AI'}</span>
+        <div class="aux-main">
+          <div class="aux-name">#${h.idx} · ${h.role === 'user' ? '我的提问' : 'Antigravity 回复'}</div>
+          <div class="aux-sub">${esc(h.snippet)}</div>
+        </div>
+      </button>
+    `).join('');
+    resEl.querySelectorAll('[data-jump-idx]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = btn.dataset.jumpIdx;
+        closeSheet();
+        const target = $(`#msgs [data-key="m-${idx}"]`);
+        if (target) {
+          stickBottom = false;
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.classList.remove('msg-flash');
+          void target.offsetWidth;
+          target.classList.add('msg-flash');
+        } else {
+          toast('该条被收在折叠过程条中，可在设置临时关闭「精简过程显示」查看');
+        }
+      };
+    });
+  };
+  inp.addEventListener('input', runSearch);
+}
+
+function exportConvMarkdown() {
+  if (!convData?.steps?.length) { toast('暂无可导出的对话内容'); return; }
+  const title = convData.title || current || 'Antigravity-Conversation';
+  const lines = [`# ${title}`, '', `> 导出时间：${new Date().toLocaleString()}`, ''];
+  for (const s of convData.steps) {
+    if (s.role === 'user' && (s.text || '').trim()) {
+      lines.push('## 我', '', s.text.trim(), '');
+    } else if (s.role === 'agent' && (s.text || '').trim()) {
+      lines.push('## Antigravity', '', s.text.trim(), '');
+    }
+  }
+  const mdOut = lines.join('\n');
+  openSheet(`
+    <h2><span>导出会话为 Markdown</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="appr-desc" style="margin-bottom:10px">已整理当前已加载的问答正文（共 ${Math.round(mdOut.length / 100) / 10}K 字）。</div>
+    <div class="file-sheet-actions">
+      <button type="button" class="abtn ok2" id="expCopy">复制全部 Markdown</button>
+      <button type="button" class="abtn ok2" id="expDl">下载 .md 文件</button>
+    </div>
+    <div class="file-code-box" style="max-height:42dvh;padding:10px 12px;white-space:pre-wrap">${esc(mdOut.slice(0, 8000))}${mdOut.length > 8000 ? '\n…（预览仅展示前 8000 字，复制/下载为完整版）' : ''}</div>
+  `);
+  $('#expCopy').onclick = () => copyText(mdOut).then(() => toast('Markdown 已复制'));
+  $('#expDl').onclick = () => {
+    const blob = new Blob([mdOut], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 48)}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast('已开始下载 .md');
+  };
+}
+
+async function openCatalogSheet() {
+  if (!localCatalog.slashCommands?.length) {
+    try { localCatalog = await api('/_catalog/meta'); } catch {}
+  }
+  const c = localCatalog;
+  openSheet(`
+    <h2><span>本机定制能力</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="aux-body">
+      <div class="cat-sec-t">斜杠命令（输入框打 / 即可调用）</div>
+      <div class="cat-pills">${(c.slashCommands || []).map(x => `<span class="cat-pill"><b>${esc(x.cmd)}</b> · ${esc(x.desc)}</span>`).join('')}</div>
+      <div class="cat-sec-t">已安装 Skills（${(c.skills || []).length}）</div>
+      <div class="cat-pills">${(c.skills || []).length ? c.skills.map(s => `<span class="cat-pill"><b>${esc(s.name)}</b> (${esc(s.source)})</span>`).join('') : '<span class="appr-desc">暂无自定义 Skill</span>'}</div>
+      <div class="cat-sec-t">已启用插件（${(c.plugins || []).length}）</div>
+      <div class="cat-pills">${(c.plugins || []).length ? c.plugins.map(p => `<span class="cat-pill">${esc(p)}</span>`).join('') : '<span class="appr-desc">暂无</span>'}</div>
+      <div class="cat-sec-t">MCP 服务（${(c.mcpServers || []).length}）</div>
+      <div class="cat-pills">${(c.mcpServers || []).length ? c.mcpServers.map(m => `<span class="cat-pill"><b>${esc(m.name)}</b> · ${m.toolCount} 工具</span>`).join('') : '<span class="appr-desc">暂无</span>'}</div>
+    </div>
+  `);
+}
+
 function openConvMenu(c) {
   const subs = (c.id === current ? (convActivity?.subagents || []) : []);
   openSheet(`
     <h2><span>${esc(c.title)}</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
-    ${subs.length ? `<button class="menu-btn" id="mSubs" type="button">${ICONS.leaf}<span>查看子代理记录（${subs.length}）</span></button>` : ''}
+    <button class="menu-btn" id="mAux" type="button">${ICONS.file}<span>工作台：产物 / 变更 / 项目文件${subs.length ? ` / 子代理(${subs.length})` : ''}</span></button>
+    <button class="menu-btn" id="mSearch" type="button">${ICONS.edit}<span>会话内搜索</span></button>
+    <button class="menu-btn" id="mExport" type="button">${ICONS.copy}<span>导出对话为 Markdown</span></button>
     <button class="menu-btn" id="mRename" type="button">${ICONS.edit}<span>重命名会话</span></button>
     <button class="menu-btn" id="mPin" type="button">${ICONS.pin}<span>${c.pinned ? '取消置顶' : '置顶会话'}</span></button>
     <button class="menu-btn" id="mArch" type="button">${ICONS.archive}<span>${c.archived ? '取消归档' : '归档会话'}</span></button>
   `);
-  const mSubs = $('#mSubs');
-  if (mSubs) {
-    mSubs.onclick = () => {
-      const stMap = { running: '运行中', done: '已完成', killed: '已结束', idle: '待命' };
-      openSheet(`
-        <h2><span>子代理记录（${subs.length}）</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
-        ${subs.map(s =>
-          `<button class="menu-btn" type="button" data-sub-id="${esc(s.id)}">${ICONS.leaf}<span style="flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.role || 'Subagent')}</span><span style="font-size:11.5px;color:var(--muted)">${esc(stMap[s.status] || s.status)}</span></button>`
-        ).join('')}
-      `);
-    };
-  }
+  $('#mAux').onclick = () => openAuxSheet('artifacts');
+  $('#mSearch').onclick = () => openChatSearchSheet();
+  $('#mExport').onclick = () => exportConvMarkdown();
   $('#mRename').onclick = () => openRenameSheet(c);
   $('#mPin').onclick = () => post(`/api/conversations/${c.id}/annotations`, { pinned: !c.pinned })
     .then(() => { closeSheet(); toast(c.pinned ? '已取消置顶' : '已置顶'); fetchList(true); })
@@ -4982,7 +5758,10 @@ async function openSettings() {
       <button class="menu-btn" id="pushTestDelay" type="button">${ICONS.bell}<span>5 秒后测试（锁屏用）</span></button>
     </div>
     <div id="pushTestResult" class="appr-desc" style="margin-top:8px;display:none"></div>
+    <button class="menu-btn" id="openCatBtn" type="button" style="margin-top:10px">${ICONS.leaf}<span>查看本机 Skills / 插件 / MCP</span></button>
   `);
+
+  $('#openCatBtn').onclick = () => openCatalogSheet();
 
   const showTestRes = (html) => {
     const el = $('#pushTestResult');
@@ -5140,6 +5919,7 @@ document.addEventListener('visibilitychange', () => {
   // 1. Instant 0ms render from localStorage cache (eliminates blank screen on mobile 4G/5G!)
   models = loadCache('ag_cache_models', []);
   projects = loadCache('ag_cache_projects', []);
+  localCatalog = loadCache('ag_cache_catalog', localCatalog);
   const cachedConvs = loadCache('ag_cache_convs', []);
   if (cachedConvs.length) {
     allConversations = cachedConvs;

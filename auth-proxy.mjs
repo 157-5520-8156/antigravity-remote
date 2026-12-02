@@ -6,6 +6,7 @@
 // - Immutable Cache-Control on /art/* & /icons/* + WebP MIME fix + ETag/304 on /
 // - Persistent HTTP Keep-Alive connection pool to local upstream
 
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -1441,6 +1442,358 @@ function ensurePushWatcher() {
   runPushWatchTick().catch(() => {});
 }
 
+/* ---------- Workspace Artifacts, File Tree, Git Diff & Customization Catalog (Read-Only, Documented) ---------- */
+const GIT_BIN = ['/usr/bin/git', '/opt/homebrew/bin/git', path.join(HOME_DIR, 'homebrew', 'bin', 'git')].find((p) => fs.existsSync(p)) || 'git';
+const TREE_SKIP = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.cache', '.DS_Store', 'dist', 'build', 'target']);
+
+function resolveSafeDir(rawDir = '', projectName = '') {
+  const candidates = [];
+  let d = String(rawDir || '').trim();
+  if (d) {
+    if (d.startsWith('file://')) {
+      try { d = fileURLToPath(d); } catch { d = decodeURIComponent(d.replace(/^file:\/\//, '')); }
+    } else {
+      try { d = decodeURIComponent(d); } catch {}
+    }
+    if (d.startsWith('~/')) d = path.join(HOME_DIR, d.slice(2));
+    if (path.isAbsolute(d)) candidates.push(d);
+  }
+  const pName = String(projectName || '').trim();
+  if (pName && !pName.includes('..') && !pName.includes('/') && !pName.includes('\\') && pName !== 'Outside of Project' && pName !== 'CLI Project') {
+    candidates.push(path.join(HOME_DIR, 'Projects', pName));
+    candidates.push(path.join(HOME_DIR, 'Documents', pName));
+  }
+  for (const cand of candidates) {
+    const resolved = path.resolve(cand);
+    if (resolved !== HOME_DIR && !resolved.startsWith(HOME_DIR + path.sep)) continue;
+    if (isBlockedPath(resolved)) continue;
+    try {
+      const real = fs.realpathSync(resolved);
+      if (real !== HOME_DIR && !real.startsWith(HOME_DIR + path.sep)) continue;
+      if (isBlockedPath(real)) continue;
+      if (fs.statSync(real).isDirectory()) return { dir: real };
+    } catch {}
+  }
+  return { error: '该会话未关联可访问的本地项目目录（或受 macOS 隐私权限限制）', code: 404 };
+}
+
+function listConversationArtifacts(convId) {
+  if (!UUID_RE.test(String(convId || ''))) return { error: '无效的会话 ID', code: 400 };
+  const base = path.join(BRAIN_DIR, convId);
+  if (!fs.existsSync(base)) return { convId, items: [] };
+  const items = [];
+  const skipDirs = new Set(['.system_generated', 'browser_sandbox']);
+
+  const walk = (dir, relBase, depth, groupLabel) => {
+    if (depth > 3 || items.length >= 160) return;
+    let ents;
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of ents) {
+      if (items.length >= 160) break;
+      if (ent.name === '.DS_Store') continue;
+      if (depth === 0 && skipDirs.has(ent.name)) continue;
+      const full = path.join(dir, ent.name);
+      if (isBlockedPath(full)) continue;
+      const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        const grp = depth === 0
+          ? (ent.name === '.user_uploaded' ? '我的上传' : ent.name === 'browser_evidence' ? '浏览器截图' : ent.name === 'scratch' ? '草稿脚本' : ent.name)
+          : groupLabel;
+        walk(full, rel, depth + 1, grp);
+      } else if (ent.isFile()) {
+        let st;
+        try { st = fs.statSync(full); } catch { continue; }
+        const ext = path.extname(ent.name).toLowerCase();
+        const kind = IMAGE_MIME[ext] ? 'image' : VIDEO_MIME[ext] ? 'video' : AUDIO_MIME[ext] ? 'audio' : PDF_MIME[ext] ? 'pdf' : (ext === '.md' || ext === '.markdown' ? 'markdown' : 'file');
+        const enc = encodeURIComponent(full);
+        items.push({
+          name: ent.name,
+          relPath: rel,
+          path: full,
+          size: st.size,
+          mtimeMs: st.mtimeMs,
+          updatedAt: st.mtime.toISOString(),
+          ext,
+          kind,
+          group: groupLabel || (kind === 'image' ? '生成图片' : kind === 'markdown' ? '文档产物' : '产物文件'),
+          rawUrl: `/_files/raw?uri=${enc}`,
+          downloadUrl: `/_files/raw?uri=${enc}&download=1`,
+        });
+      }
+    }
+  };
+  walk(base, '', 0, '');
+  items.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return { convId, items: items.slice(0, 120) };
+}
+
+function listWorkspaceTree(rootDir, rel = '') {
+  const cleanRel = String(rel || '').replace(/^\/+|\/+$/g, '');
+  const target = cleanRel ? path.resolve(rootDir, cleanRel) : rootDir;
+  if (target !== rootDir && !target.startsWith(rootDir + path.sep)) {
+    return { error: '路径越界', code: 403 };
+  }
+  let realTarget;
+  try { realTarget = fs.realpathSync(target); } catch { return { error: '目录不存在', code: 404 }; }
+  if (realTarget !== rootDir && !realTarget.startsWith(rootDir + path.sep)) {
+    return { error: '符号链接超出工作区', code: 403 };
+  }
+  if (isBlockedPath(realTarget)) return { error: '禁止访问敏感目录', code: 403 };
+  let ents;
+  try { ents = fs.readdirSync(realTarget, { withFileTypes: true }); } catch (err) {
+    return { error: err.code === 'EACCES' || err.code === 'EPERM' ? 'macOS 系统隐私权限限制，无法列出该目录' : err.message, code: 403 };
+  }
+  const entries = [];
+  for (const ent of ents) {
+    if (TREE_SKIP.has(ent.name)) continue;
+    const full = path.join(realTarget, ent.name);
+    if (isBlockedPath(full)) continue;
+    const isDir = ent.isDirectory();
+    const isFile = ent.isFile();
+    if (!isDir && !isFile) continue;
+    let size = 0;
+    let mtime = '';
+    try {
+      const st = fs.statSync(full);
+      size = st.size;
+      mtime = st.mtime.toISOString();
+    } catch { continue; }
+    entries.push({
+      name: ent.name,
+      relPath: cleanRel ? `${cleanRel}/${ent.name}` : ent.name,
+      path: full,
+      isDir,
+      size,
+      ext: isDir ? '' : path.extname(ent.name).toLowerCase(),
+      mtime,
+    });
+  }
+  entries.sort((a, b) => (a.isDir !== b.isDir ? (a.isDir ? -1 : 1) : a.name.localeCompare(b.name)));
+  const parentRel = cleanRel.includes('/') ? cleanRel.slice(0, cleanRel.lastIndexOf('/')) : (cleanRel ? '' : null);
+  return { root: rootDir, rootName: path.basename(rootDir), rel: cleanRel, parentRel, entries: entries.slice(0, 260) };
+}
+
+function searchWorkspaceFiles(rootDir, q = '', limit = 35) {
+  const needle = String(q || '').trim().toLowerCase();
+  const queue = [{ dir: rootDir, rel: '' }];
+  const matches = [];
+  let visitedDirs = 0;
+  while (queue.length && visitedDirs < 600 && matches.length < limit) {
+    const cur = queue.shift();
+    visitedDirs++;
+    let ents;
+    try { ents = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch { continue; }
+    for (const ent of ents) {
+      if (TREE_SKIP.has(ent.name)) continue;
+      const full = path.join(cur.dir, ent.name);
+      if (isBlockedPath(full)) continue;
+      const rel = cur.rel ? `${cur.rel}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        if (queue.length < 700) queue.push({ dir: full, rel });
+      } else if (ent.isFile()) {
+        if (!needle || rel.toLowerCase().includes(needle)) {
+          matches.push({ name: ent.name, relPath: rel, path: full });
+          if (matches.length >= limit) break;
+        }
+      }
+    }
+  }
+  return { root: rootDir, rootName: path.basename(rootDir), items: matches };
+}
+
+function runGitSafe(rootDir, args) {
+  return execFileSync(GIT_BIN, ['-c', 'core.quotepath=false', '-C', rootDir, ...args], {
+    encoding: 'utf8',
+    timeout: 5000,
+    maxBuffer: 2 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function getWorkspaceGitStatus(rootDir) {
+  try {
+    const top = runGitSafe(rootDir, ['rev-parse', '--show-toplevel']).trim();
+    const realTop = fs.realpathSync(top);
+    if (realTop !== HOME_DIR && !realTop.startsWith(HOME_DIR + path.sep)) return { isGit: false, root: rootDir, files: [] };
+    if (isBlockedPath(realTop)) return { isGit: false, root: rootDir, files: [] };
+    let branch = '';
+    try { branch = runGitSafe(realTop, ['branch', '--show-current']).trim(); } catch {}
+    if (!branch) {
+      try { branch = runGitSafe(realTop, ['rev-parse', '--short', 'HEAD']).trim(); } catch {}
+    }
+    const porcelain = runGitSafe(realTop, ['status', '--porcelain=v1', '-uall']);
+    const statMap = new Map();
+    const parseNumstat = (raw) => {
+      for (const ln of raw.split('\n')) {
+        if (!ln) continue;
+        const parts = ln.split('\t');
+        if (parts.length < 3) continue;
+        const a = parts[0] === '-' ? 0 : Number(parts[0]) || 0;
+        const d = parts[1] === '-' ? 0 : Number(parts[1]) || 0;
+        const fp = parts.slice(2).join('\t');
+        const prev = statMap.get(fp) || { added: 0, deleted: 0 };
+        statMap.set(fp, { added: prev.added + a, deleted: prev.deleted + d });
+      }
+    };
+    try { parseNumstat(runGitSafe(realTop, ['diff', '--numstat'])); } catch {}
+    try { parseNumstat(runGitSafe(realTop, ['diff', '--cached', '--numstat'])); } catch {}
+
+    const files = [];
+    for (const ln of porcelain.split('\n')) {
+      if (ln.length < 4) continue;
+      const xy = ln.slice(0, 2);
+      let fp = ln.slice(3).trim();
+      if (fp.includes(' -> ')) fp = fp.split(' -> ').pop().trim();
+      if (fp.startsWith('"') && fp.endsWith('"')) fp = fp.slice(1, -1);
+      const abs = path.resolve(realTop, fp);
+      if (!abs.startsWith(realTop + path.sep) || isBlockedPath(abs)) continue;
+      const ns = statMap.get(fp) || { added: 0, deleted: 0 };
+      const untracked = xy === '??';
+      const staged = xy[0] !== ' ' && xy[0] !== '?';
+      files.push({
+        status: untracked ? 'A' : (xy.includes('D') ? 'D' : xy.includes('R') ? 'R' : (xy.includes('A') ? 'A' : 'M')),
+        rawStatus: xy,
+        path: fp,
+        absPath: abs,
+        added: ns.added,
+        deleted: ns.deleted,
+        untracked,
+        staged,
+      });
+      if (files.length >= 150) break;
+    }
+    return { isGit: true, root: realTop, rootName: path.basename(realTop), branch, files };
+  } catch {
+    return { isGit: false, root: rootDir, rootName: path.basename(rootDir), branch: '', files: [] };
+  }
+}
+
+function getWorkspaceFileDiff(rootDir, relFile) {
+  const st = getWorkspaceGitStatus(rootDir);
+  if (!st.isGit) return { error: '当前项目不是 Git 仓库', code: 400 };
+  const cleanFile = String(relFile || '').trim();
+  const abs = path.resolve(st.root, cleanFile);
+  if (!abs.startsWith(st.root + path.sep) || isBlockedPath(abs)) {
+    return { error: '不允许查看该路径的变更', code: 403 };
+  }
+  let diff = '';
+  try { diff += runGitSafe(st.root, ['diff', '--', cleanFile]); } catch {}
+  try {
+    const cached = runGitSafe(st.root, ['diff', '--cached', '--', cleanFile]);
+    if (cached) diff = diff ? `${diff}\n${cached}` : cached;
+  } catch {}
+  if (!diff.trim() && fs.existsSync(abs)) {
+    try {
+      const fstat = fs.statSync(abs);
+      if (fstat.isFile()) {
+        const fd = fs.openSync(abs, 'r');
+        const len = Math.min(fstat.size, 120 * 1024);
+        const buf = Buffer.alloc(len);
+        try { fs.readSync(fd, buf, 0, len, 0); } finally { fs.closeSync(fd); }
+        if (buf.includes(0)) {
+          diff = `Binary file (${cleanFile}, ${Math.max(1, Math.round(fstat.size / 1024))} KB)`;
+        } else {
+          const lines = buf.toString('utf8').split('\n');
+          diff = `--- /dev/null\n+++ b/${cleanFile}\n@@ -0,0 +1,${lines.length} @@\n` + lines.map((l) => '+' + l).join('\n');
+        }
+      }
+    } catch {}
+  }
+  const maxChars = 160 * 1024;
+  const truncated = diff.length > maxChars;
+  return { file: cleanFile, absPath: abs, diff: truncated ? diff.slice(0, maxChars) : diff, truncated };
+}
+
+let catalogCache = { ts: 0, data: null };
+function readSkillFrontmatter(skillMdPath) {
+  try {
+    const raw = fs.readFileSync(skillMdPath, 'utf8').slice(0, 4096);
+    const fm = raw.match(/^---\s*\n([\s\S]*?)\n---/);
+    if (!fm) return {};
+    const nameM = fm[1].match(/^name:\s*(.+)$/m);
+    const descM = fm[1].match(/^description:\s*(.+)$/m);
+    const clean = (v) => String(v || '').trim().replace(/^["']|["']$/g, '');
+    return { name: clean(nameM?.[1]), description: clean(descM?.[1]) };
+  } catch {
+    return {};
+  }
+}
+
+function getLocalCatalog() {
+  if (catalogCache.data && Date.now() - catalogCache.ts < 60000) return catalogCache.data;
+  const slashCommands = [
+    { cmd: '/plan', desc: '先梳理分步方案，再动手执行' },
+    { cmd: '/grill-me', desc: '通过交互式追问把设计决策对齐清楚' },
+    { cmd: '/boost', desc: '深度思考、多视角规划与严格验证' },
+    { cmd: '/goal', desc: '长任务彻底推进，未达成目标不停手' },
+    { cmd: '/teamwork', desc: '拆给多 Agent 协作并行完成大项目' },
+    { cmd: '/browser', desc: '在内置浏览器中打开、操作或巡检网页' },
+    { cmd: '/schedule', desc: '设置一次性定时或周期性后台任务' },
+    { cmd: '/compact', desc: '压缩总结当前长对话，释放上下文窗口' },
+    { cmd: '/learn', desc: '将本次纠偏或经验沉淀为长期规则' },
+  ];
+
+  const skills = [];
+  const seenSkills = new Set();
+  const addSkillDir = (dir, source) => {
+    if (!fs.existsSync(dir)) return;
+    let ents;
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of ents) {
+      if (!ent.isDirectory()) continue;
+      const mdPath = path.join(dir, ent.name, 'SKILL.md');
+      if (!fs.existsSync(mdPath)) continue;
+      const meta = readSkillFrontmatter(mdPath);
+      const name = meta.name || ent.name;
+      if (seenSkills.has(name)) continue;
+      seenSkills.add(name);
+      skills.push({ name, description: (meta.description || '').slice(0, 140), source });
+    }
+  };
+  addSkillDir(path.join(HOME_DIR, '.gemini', 'config', 'skills'), '用户');
+  const plugins = [];
+  const pluginsDir = path.join(HOME_DIR, '.gemini', 'config', 'plugins');
+  if (fs.existsSync(pluginsDir)) {
+    try {
+      for (const ent of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        plugins.push(ent.name);
+        addSkillDir(path.join(pluginsDir, ent.name, 'skills'), `插件:${ent.name}`);
+      }
+    } catch {}
+  }
+
+  const rules = [];
+  for (const rdir of [path.join(HOME_DIR, '.gemini', 'config', 'rules'), path.join(HOME_DIR, '.gemini', 'antigravity', 'rules')]) {
+    if (!fs.existsSync(rdir)) continue;
+    try {
+      for (const ent of fs.readdirSync(rdir, { withFileTypes: true })) {
+        if (ent.isFile() && ent.name.endsWith('.md')) rules.push(ent.name);
+      }
+    } catch {}
+  }
+
+  // Only list MCP server folder names & tool counts from ~/.gemini/antigravity/mcp/ (zero credentials!)
+  const mcpServers = [];
+  const mcpDir = path.join(HOME_DIR, '.gemini', 'antigravity', 'mcp');
+  if (fs.existsSync(mcpDir)) {
+    try {
+      for (const ent of fs.readdirSync(mcpDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        let toolCount = 0;
+        try {
+          toolCount = fs.readdirSync(path.join(mcpDir, ent.name)).filter((f) => f.endsWith('.json')).length;
+        } catch {}
+        mcpServers.push({ name: ent.name, toolCount });
+      }
+    } catch {}
+  }
+
+  const data = { slashCommands, skills, plugins, rules, mcpServers };
+  catalogCache = { ts: Date.now(), data };
+  return data;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
   const pathname = url.pathname;
@@ -1770,10 +2123,49 @@ const server = http.createServer(async (req, res) => {
       return sendCompressedJson(req, res, detail.error ? (detail.code || 400) : 200, detail);
     }
 
+    // Authenticated read-only workspace endpoints (Artifacts, File Tree, File Search, Git Diff, Customization Catalog)
+    if (pathname.startsWith('/_workspace/artifacts/') && req.method === 'GET') {
+      const convId = pathname.slice('/_workspace/artifacts/'.length);
+      const data = listConversationArtifacts(convId);
+      return sendCompressedJson(req, res, data.error ? (data.code || 400) : 200, data);
+    }
+    if (pathname === '/_workspace/tree' && req.method === 'GET') {
+      const rDir = resolveSafeDir(url.searchParams.get('dir') || '', url.searchParams.get('project') || '');
+      if (rDir.error) return sendCompressedJson(req, res, rDir.code || 404, rDir);
+      const data = listWorkspaceTree(rDir.dir, url.searchParams.get('rel') || '');
+      return sendCompressedJson(req, res, data.error ? (data.code || 400) : 200, data);
+    }
+    if (pathname === '/_workspace/search' && req.method === 'GET') {
+      const rDir = resolveSafeDir(url.searchParams.get('dir') || '', url.searchParams.get('project') || '');
+      if (rDir.error) return sendCompressedJson(req, res, rDir.code || 404, rDir);
+      const data = searchWorkspaceFiles(rDir.dir, url.searchParams.get('q') || '', 35);
+      return sendCompressedJson(req, res, 200, data);
+    }
+    if (pathname === '/_workspace/diff' && req.method === 'GET') {
+      const rDir = resolveSafeDir(url.searchParams.get('dir') || '', url.searchParams.get('project') || '');
+      if (rDir.error) return sendCompressedJson(req, res, rDir.code || 404, rDir);
+      const relFile = url.searchParams.get('file') || '';
+      if (relFile) {
+        const data = getWorkspaceFileDiff(rDir.dir, relFile);
+        return sendCompressedJson(req, res, data.error ? (data.code || 400) : 200, data);
+      }
+      return sendCompressedJson(req, res, 200, getWorkspaceGitStatus(rDir.dir));
+    }
+    if (pathname === '/_catalog/meta' && req.method === 'GET') {
+      return sendCompressedJson(req, res, 200, getLocalCatalog());
+    }
+
     return proxyRequest(req, res, pathname);
   }
 
-  if (pathname.startsWith('/api/') || pathname.startsWith('/_files/') || pathname.startsWith('/_activity/') || pathname.startsWith('/_push/')) {
+  if (
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/_files/') ||
+    pathname.startsWith('/_activity/') ||
+    pathname.startsWith('/_push/') ||
+    pathname.startsWith('/_workspace/') ||
+    pathname.startsWith('/_catalog/')
+  ) {
     res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ error: '未登录，请先输入访问口令' }));
   }
