@@ -258,10 +258,11 @@ function readBody(req, maxBytes = 8192) {
   });
 }
 
-function proxyRequest(req, res, pathname) {
+function proxyRequest(req, res, pathname, attempt = 0) {
   const headers = { ...req.headers, host: `${UPSTREAM_HOST}:${UPSTREAM_PORT}` };
   delete headers.cookie;
   delete headers['accept-encoding']; // let auth-proxy handle br/gzip cleanly
+  const isIdempotent = req.method === 'GET' || req.method === 'HEAD';
 
   const upReq = http.request(
     {
@@ -270,7 +271,8 @@ function proxyRequest(req, res, pathname) {
       path: req.url,
       method: req.method,
       headers,
-      agent: upstreamAgent,
+      // On retry after stale keep-alive socket hangup, open a clean fresh socket
+      agent: attempt === 0 ? upstreamAgent : false,
     },
     (upRes) => {
       const chunks = [];
@@ -321,12 +323,17 @@ function proxyRequest(req, res, pathname) {
     },
   );
   upReq.on('error', (err) => {
+    // Transparently retry once on stale upstream Keep-Alive race (upstream closes idle sockets at 5s)
+    if (isIdempotent && attempt === 0 && !res.headersSent && (err.code === 'ECONNRESET' || err.code === 'EPIPE' || /socket hang up/i.test(err.message || ''))) {
+      return proxyRequest(req, res, pathname, 1);
+    }
     if (!res.headersSent) {
       res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: `本地服务 (${UPSTREAM_PORT}) 未启动或连接失败: ${err.message}` }));
     }
   });
-  req.pipe(upReq);
+  if (isIdempotent) upReq.end();
+  else req.pipe(upReq);
 }
 
 const HOME_DIR = path.resolve(os.homedir());
@@ -2181,6 +2188,11 @@ const server = http.createServer(async (req, res) => {
   res.writeHead(200, h);
   return res.end(body);
 });
+
+// Keep idle HTTP connections alive longer than Tailscale Funnel / reverse proxy reuse windows
+// (prevents Node's default 5s keepAliveTimeout race that causes sporadic 502s on mobile polls!)
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 
 server.listen(LISTEN_PORT, LISTEN_HOST, () => {
   console.log(`auth-proxy (br/gzip + cache + web-push) listening on http://${LISTEN_HOST}:${LISTEN_PORT} -> http://${UPSTREAM_HOST}:${UPSTREAM_PORT}`);

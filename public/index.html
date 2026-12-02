@@ -2655,23 +2655,44 @@ try {
   if (saved === 'dark' || saved === 'light') applyTheme(saved);
 } catch {}
 
-/* ---------- API & Helpers ---------- */
+/* ---------- API & Helpers (with silent 1x GET retry + AbortController timeout) ---------- */
 async function api(path, opts = {}) {
-  const isPost = (opts.method || 'GET').toUpperCase() !== 'GET';
-  const timeoutMs = opts.timeoutMs || (isPost ? 25000 : 12000);
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-  try {
-    const r = await fetch(path, ctrl ? { ...opts, signal: ctrl.signal } : opts);
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-    return d;
-  } catch (err) {
-    if (err?.name === 'AbortError') throw new Error('请求超时，正在重连');
-    throw err;
-  } finally {
-    if (timer) clearTimeout(timer);
+  const method = (opts.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
+  const maxAttempts = isGet && opts.retry !== false ? 2 : 1;
+  const timeoutMs = opts.timeoutMs || (isGet ? 14000 : 25000);
+
+  let lastErr;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const r = await fetch(path, ctrl ? { ...opts, signal: ctrl.signal } : opts);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const err = new Error(d.error || `HTTP ${r.status}`);
+        err.status = r.status;
+        if (isGet && attempt + 1 < maxAttempts && (r.status === 502 || r.status === 503 || r.status === 504)) {
+          lastErr = err;
+          await new Promise(res => setTimeout(res, 450));
+          continue;
+        }
+        throw err;
+      }
+      return d;
+    } catch (err) {
+      if (err?.name === 'AbortError') err = new Error('请求超时，正在重连');
+      lastErr = err;
+      if (isGet && attempt + 1 < maxAttempts && (!err.status || err.status >= 502)) {
+        await new Promise(res => setTimeout(res, 450));
+        continue;
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
+  throw lastErr;
 }
 const post = (path, body) => api(path, {
   method: 'POST',
@@ -3198,6 +3219,7 @@ function isConvRunning(c) {
   return Boolean(act && (act.runningSubagentCount > 0 || act.runningTaskCount > 0));
 }
 
+let listConsecErrors = 0;
 async function fetchList(forceRender = false) {
   try {
     const idsHint = allConversations.slice(0, 18).map(c => c.id).join(',');
@@ -3206,6 +3228,7 @@ async function fetchList(forceRender = false) {
       api('/api/conversations'),
       api(actUrl).catch(() => null),
     ]);
+    listConsecErrors = 0;
     allConversations = d.conversations || [];
     saveCache('ag_cache_convs', allConversations.slice(0, 80));
     if (act && typeof act === 'object') {
@@ -3217,8 +3240,12 @@ async function fetchList(forceRender = false) {
     $('#syncDot').style.color = 'var(--green)';
     renderList(forceRender);
   } catch (e) {
-    $('#syncDot').innerHTML = '<span class="sdot"></span><span>重连中</span>';
-    $('#syncDot').style.color = 'var(--red)';
+    listConsecErrors += 1;
+    // Wait for 2 consecutive failed poll cycles (4 total attempts) before flashing red on transient mobile jitter
+    if (listConsecErrors >= 2) {
+      $('#syncDot').innerHTML = '<span class="sdot"></span><span>重连中</span>';
+      $('#syncDot').style.color = 'var(--red)';
+    }
     if (!allConversations.length) {
       $('#list').innerHTML = `<div class="empty-art-wrap"><p>连接失败：${esc(e.message)}</p></div>`;
     }
@@ -3572,7 +3599,7 @@ function scheduleNextRefresh() {
     Boolean(convData?.waiting?.length) ||
     Boolean(convActivity?.runningSubagentCount) ||
     Boolean(convActivity?.runningTaskCount);
-  const delayMs = isBusy ? 1800 : 4200;
+  const delayMs = isBusy ? 2200 : 5500;
   chatTimer = setTimeout(async () => {
     await refresh();
     scheduleNextRefresh();
@@ -3602,6 +3629,7 @@ async function openConv(id) {
   renderTray();
   hideEditBanner();
   lastStatus = '';
+  chatConsecErrors = 0;
   lastRenderedOffset = null;
   openGroups.clear();
   closedGroups.clear();
@@ -3666,6 +3694,7 @@ function renderChatActivity(act) {
   bar.appendChild(frag);
 }
 
+let chatConsecErrors = 0;
 async function refresh() {
   if (!current || refreshInFlight) return;
   refreshInFlight = true;
@@ -3676,6 +3705,7 @@ async function refresh() {
       api(`/_activity/conversation/${targetId}`).catch(() => null),
     ]);
     if (current !== targetId) return;
+    chatConsecErrors = 0;
     convData = d;
     convActivity = act;
     $('#title').textContent = d.title || targetId.slice(0, 8);
@@ -3728,12 +3758,22 @@ async function refresh() {
     reconcileMsgs(d);
     reconcileApprovals(d.waiting || []);
   } catch {
-    $('#status').className = 'pill-status ERROR';
-    $('#statusTxt').textContent = '同步中断';
+    chatConsecErrors += 1;
+    // Tolerate 1 transient mobile hiccup (already retried once inside api()) before showing red status
+    if (chatConsecErrors >= 2) {
+      $('#status').className = 'pill-status ERROR';
+      $('#statusTxt').textContent = '同步中断 · 点重试';
+    }
   } finally {
     refreshInFlight = false;
   }
 }
+$('#status').onclick = () => {
+  if ($('#status').classList.contains('ERROR') && current) {
+    $('#statusTxt').textContent = '重连中…';
+    refresh().then(scheduleNextRefresh);
+  }
+};
 
 /* ---------- Surgical Per-Node DOM Reconciliation (Preserves Selection Even While Streaming!) ---------- */
 function isInternalSystemStep(s) {
@@ -5904,12 +5944,22 @@ window.addEventListener('hashchange', () => {
   const id = location.hash.slice(1);
   if (id && /^[0-9a-f-]+$/.test(id) && id !== current) openConv(id);
 });
+let resumeTimer = null;
 document.addEventListener('visibilitychange', () => {
+  clearTimeout(resumeTimer);
   if (!document.hidden) {
-    fetchList();
-    if (current) {
-      refresh().then(scheduleNextRefresh);
-    }
+    // Give iOS 280ms to resume its network/TLS stack after unlock or app-switch before polling
+    resumeTimer = setTimeout(() => {
+      if (document.hidden) return;
+      chatConsecErrors = 0;
+      listConsecErrors = 0;
+      if (current) {
+        refresh().then(scheduleNextRefresh);
+        if (window.innerWidth > 860) fetchList();
+      } else {
+        fetchList();
+      }
+    }, 280);
   } else {
     stopChatPolling();
   }
@@ -5947,7 +5997,7 @@ document.addEventListener('visibilitychange', () => {
 
   listTimer = setInterval(() => {
     if (!document.hidden && (window.innerWidth > 860 || !current)) fetchList();
-  }, 6000);
+  }, 8000);
 })();
 </script>
 </body>
