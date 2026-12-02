@@ -1,4 +1,4 @@
-const ASSET_CACHE = 'ag-remote-assets-v8';
+const ASSET_CACHE = 'ag-remote-assets-v7';
 
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => {
