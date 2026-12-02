@@ -5785,10 +5785,14 @@ async function openSettings() {
       <label class="switch"><input type="checkbox" id="themeTgl" ${isDark ? 'checked' : ''}><span class="sl"></span></label>
     </div>
     <div class="toggle-row">
-      <div><div class="tname">后台与锁屏推送</div><div class="tdesc">任务完成、子代理完成或需审批时实时推送（Apple/FCM 高优先级）</div></div>
+      <div><div class="tname">后台与锁屏推送</div><div class="tdesc">主任务完成、待审批或任务异常时实时推送（Apple/FCM 高优先级）</div></div>
       <label class="switch"><input type="checkbox" id="pushTgl" ${st.active ? 'checked' : ''} ${st.notifSupported ? '' : 'disabled'}><span class="sl"></span></label>
     </div>
     <div id="pushDiagSlot">${renderPushDiagHtml(st)}</div>
+    <div class="toggle-row">
+      <div><div class="tname">子代理完成也单独通知</div><div class="tdesc">默认关闭以防刷屏；开启后每个子代理结束都会推送</div></div>
+      <label class="switch"><input type="checkbox" id="pushSubTgl" ${st.keyInfo?.prefs?.notifySubagents ? 'checked' : ''}><span class="sl"></span></label>
+    </div>
     <div class="toggle-row">
       <div><div class="tname">阻止电脑休眠</div><div class="tdesc">运行 caffeinate 保持 Mac 在线（合盖或休眠后后台推送也会暂停）</div></div>
       <label class="switch"><input type="checkbox" id="kaTgl" ${ka ? 'checked' : ''}><span class="sl"></span></label>
@@ -5817,6 +5821,9 @@ async function openSettings() {
     toast(compactProcess ? '已开启精简过程显示' : '已切换为完整过程显示');
   };
   $('#themeTgl').onchange = e => applyTheme(e.target.checked ? 'dark' : 'light');
+  $('#pushSubTgl').onchange = e => post('/_push/prefs', { notifySubagents: e.target.checked })
+    .then(() => toast(e.target.checked ? '已开启子代理单独推送' : '已关闭子代理刷屏通知（仅推主任务/审批）'))
+    .catch(er => { toast(er.message); e.target.checked = !e.target.checked; });
   $('#kaTgl').onchange = e => post('/api/keepawake', { on: e.target.checked })
     .then(() => toast(e.target.checked ? '已开启防休眠' : '已关闭防休眠'))
     .catch(er => toast(er.message));

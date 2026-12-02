@@ -1177,7 +1177,9 @@ async function sendSingleWebPush(sub, payloadObj, { ttl = 3600, urgency = 'high'
   if (!targetUrl) return { id: sub.id, host: sub.host, ok: false, status: 0, gone: true, error: '无效订阅地址' };
   const payloadStr = JSON.stringify(payloadObj);
   const encrypted = encryptWebPushPayload(payloadStr, sub.keys.p256dh, sub.keys.auth);
-  const topic = payloadObj.tag ? String(payloadObj.tag).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) : '';
+  // Note: intentionally omit optional HTTP `Topic` header because Apple APNs strictly base64url-decodes
+  // it and rejects strings of length 1 mod 4 (like 13-char `done-xxxxxxxx`) with 400 BadWebPushTopic!
+  // Notification grouping is handled cleanly inside sw.js via payloadObj.tag.
   const headers = {
     Authorization: buildVapidAuthHeader(targetUrl),
     'Content-Encoding': 'aes128gcm',
@@ -1185,7 +1187,6 @@ async function sendSingleWebPush(sub, payloadObj, { ttl = 3600, urgency = 'high'
     'Content-Length': encrypted.length,
     TTL: String(ttl),
     Urgency: urgency,
-    ...(topic ? { Topic: topic } : {}),
   };
 
   let resp;
@@ -1300,13 +1301,14 @@ function fetchLocalJson(urlPath, timeoutMs = 5000) {
 
 function getLastReplySnippet(convId) {
   const tail = readTranscriptTail(convId, 64 * 1024);
-  if (!tail || !tail.entries.length) return { snippet: '', canceled: false };
+  if (!tail || !tail.entries.length) return { snippet: '', canceled: false, stepIndex: -1, isFinal: false };
   const entries = tail.entries;
   const last = entries[entries.length - 1];
   const canceled = /CANCEL/i.test(String(last?.status || ''));
   for (let i = entries.length - 1; i >= Math.max(0, entries.length - 6); i--) {
     const s = entries[i];
     if (s.type === 'PLANNER_RESPONSE' && s.content && String(s.content).trim()) {
+      const hasTools = Array.isArray(s.tool_calls) && s.tool_calls.length > 0;
       const clean = String(s.content)
         .replace(/```[\s\S]*?```/g, '[代码]')
         .replace(/!\[[^\]]*\]\([^)]+\)/g, '[图片]')
@@ -1314,10 +1316,15 @@ function getLastReplySnippet(convId) {
         .replace(/[#>*`_]+/g, '')
         .replace(/\s+/g, ' ')
         .trim();
-      return { snippet: clean.slice(0, 72), canceled };
+      return {
+        snippet: clean.slice(0, 72),
+        canceled,
+        stepIndex: Number.isFinite(s.step_index) ? s.step_index : -1,
+        isFinal: !hasTools && s.status === 'DONE',
+      };
     }
   }
-  return { snippet: '', canceled };
+  return { snippet: '', canceled, stepIndex: -1, isFinal: false };
 }
 
 let pushWatcherTimer = null;
@@ -1351,7 +1358,14 @@ async function runPushWatchTick() {
 
     if (!watcherReady) {
       for (const c of list) {
-        prevConvState.set(c.id, { status: String(c.status || ''), waiting: Number(c.waiting || 0), title: String(c.title || 'Antigravity') });
+        const sc = Number(c.stepCount || 0);
+        prevConvState.set(c.id, {
+          status: String(c.status || ''),
+          waiting: Number(c.waiting || 0),
+          stepCount: sc,
+          lastNotifiedStep: sc,
+          title: String(c.title || 'Antigravity'),
+        });
       }
       for (const s of (overview.runningSubagents || [])) {
         prevSubState.set(s.id, { role: s.role, parentId: s.parentId, typeName: s.typeName });
@@ -1360,15 +1374,22 @@ async function runPushWatchTick() {
       return;
     }
 
+    const notifySubagents = Boolean(pushState.prefs?.notifySubagents);
     const toSend = [];
     for (const c of list) {
       const id = c.id;
       const curStatus = String(c.status || '');
       const curWaiting = Number(c.waiting || 0);
+      const curSteps = Number(c.stepCount || 0);
       const title = String(c.title || 'Antigravity 对话');
       const prev = prevConvState.get(id);
+      let lastNotifiedStep = prev ? prev.lastNotifiedStep : curSteps;
 
       if (prev) {
+        const wasRunning = /RUNNING/i.test(prev.status);
+        const nowRunning = /RUNNING/i.test(curStatus);
+        const nowError = /ERROR|FAIL/i.test(curStatus);
+
         // 1. Approval / AskQuestion needed
         if (curWaiting > prev.waiting) {
           if (canPushDedup(`wait:${id}:${curWaiting}`, 10000)) {
@@ -1380,20 +1401,22 @@ async function runPushWatchTick() {
             });
           }
         }
-        // 2. Main task finished (RUNNING -> non-RUNNING, not waiting, not manually canceled)
-        else if (/RUNNING/i.test(prev.status) && !/RUNNING/i.test(curStatus) && curWaiting === 0) {
-          const { snippet, canceled } = getLastReplySnippet(id);
-          if (!canceled && !/ERROR|FAIL/i.test(curStatus) && canPushDedup(`done:${id}`, 12000)) {
+        // 2. Main task finished: either RUNNING -> IDLE, OR fast turn completed between two 4s ticks (stepCount advanced while IDLE)
+        else if (!nowRunning && !nowError && curWaiting === 0 && (wasRunning || curSteps > prev.stepCount)) {
+          const info = getLastReplySnippet(id);
+          const hasNewFinalReply = info.stepIndex > lastNotifiedStep && info.isFinal;
+          if (!info.canceled && (wasRunning || hasNewFinalReply) && canPushDedup(`done:${id}:${Math.max(curSteps, info.stepIndex)}`, 12000)) {
+            lastNotifiedStep = Math.max(curSteps, info.stepIndex);
             toSend.push({
               title: '任务已完成',
-              body: snippet ? `${title}：${snippet}` : `${title} 已完成回复`,
+              body: info.snippet ? `${title}：${info.snippet}` : `${title} 已完成回复`,
               url: `/#${id}`,
               tag: `done-${id.slice(0, 8)}`,
             });
           }
         }
         // 3. Error
-        if (!/ERROR|FAIL/i.test(prev.status) && /ERROR|FAIL/i.test(curStatus)) {
+        if (!/ERROR|FAIL/i.test(prev.status) && nowError) {
           if (canPushDedup(`err:${id}`, 20000)) {
             toSend.push({
               title: '任务出现异常',
@@ -1404,24 +1427,26 @@ async function runPushWatchTick() {
           }
         }
       }
-      prevConvState.set(id, { status: curStatus, waiting: curWaiting, title });
+      prevConvState.set(id, { status: curStatus, waiting: curWaiting, stepCount: curSteps, lastNotifiedStep, title });
     }
 
-    // 4. Subagent transitions (running -> done)
+    // 4. Subagent transitions (opt-in via Settings -> notifySubagents, default false to avoid spam)
     const curRunSubs = new Map();
     for (const s of (overview.runningSubagents || [])) {
       curRunSubs.set(s.id, { role: s.role, parentId: s.parentId, typeName: s.typeName });
     }
     for (const [subId, meta] of prevSubState.entries()) {
       if (!curRunSubs.has(subId)) {
-        const st = summarizeSubagentState(subId, { id: subId, ...meta, killed: false, repliedAt: null, createdAt: '' });
-        if (st.status === 'done' && canPushDedup(`sub:${subId}`, 20000)) {
-          toSend.push({
-            title: '子代理已完成',
-            body: `${meta.role || '子代理'}${st.lastAction ? '：' + st.lastAction.slice(0, 65) : ' 已完成任务'}`,
-            url: meta.parentId ? `/#${meta.parentId}` : '/',
-            tag: `sub-${subId.slice(0, 8)}`,
-          });
+        if (notifySubagents) {
+          const st = summarizeSubagentState(subId, { id: subId, ...meta, killed: false, repliedAt: null, createdAt: '' });
+          if (st.status === 'done' && canPushDedup(`sub:${subId}`, 20000)) {
+            toSend.push({
+              title: '子代理已完成',
+              body: `${meta.role || '子代理'}${st.lastAction ? '：' + st.lastAction.slice(0, 65) : ' 已完成任务'}`,
+              url: meta.parentId ? `/#${meta.parentId}` : '/',
+              tag: `sub-${subId.slice(0, 8)}`,
+            });
+          }
         }
         prevSubState.delete(subId);
       }
@@ -2034,6 +2059,7 @@ const server = http.createServer(async (req, res) => {
         publicKey: pushState.vapid.publicKey,
         subsCount: pushState.subs.length,
         hasDevice,
+        prefs: { notifySubagents: Boolean(pushState.prefs?.notifySubagents) },
         lastEvent: pushState.lastEvent || null,
         devices: pushState.subs.map((s) => ({
           id: s.id,
@@ -2045,6 +2071,17 @@ const server = http.createServer(async (req, res) => {
           lastError: s.lastError || '',
         })),
       });
+    }
+    if (pathname === '/_push/prefs' && req.method === 'POST') {
+      try {
+        const raw = await readBody(req, 4096);
+        const body = JSON.parse(raw || '{}');
+        pushState.prefs = { ...(pushState.prefs || {}), notifySubagents: Boolean(body.notifySubagents) };
+        savePushState();
+        return sendCompressedJson(req, res, 200, { ok: true, prefs: pushState.prefs });
+      } catch (err) {
+        return sendCompressedJson(req, res, 400, { error: err.message || '保存推送偏好失败' });
+      }
     }
     if (pathname === '/_push/subscribe' && req.method === 'POST') {
       try {
