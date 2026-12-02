@@ -512,7 +512,18 @@ const transcriptTailCache = new Map();
 
 function unquoteArg(val) {
   if (typeof val !== 'string') return val;
-  try { return JSON.parse(val); } catch { return val; }
+  try { return JSON.parse(val); } catch {}
+  if (val.startsWith('"')) {
+    const truncM = val.match(/\n?<truncated \d+ bytes>\s*$/);
+    const body = (truncM ? val.slice(1, truncM.index) : val.slice(1)).replace(/\\+$/, '');
+    try {
+      const decoded = JSON.parse(`"${body}"`);
+      return truncM ? `${decoded}\n\n…（内容较长，紧凑日志仅保留前段）` : decoded;
+    } catch {
+      return body.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    }
+  }
+  return val;
 }
 
 function readTranscriptTail(convId, maxBytes = 512 * 1024) {
@@ -588,7 +599,15 @@ function describeToolCall(tc) {
   if (name === 'schedule') {
     const dur = g('DurationSeconds');
     const cron = g('CronExpression');
-    return { name, label: '定时', summary: dur ? `${dur}s` : String(cron || '') };
+    const prm = String(g('Prompt') || '').trim();
+    const head = dur ? `${dur}s` : String(cron || '');
+    return { name, label: '定时', summary: [head, prm.slice(0, 56)].filter(Boolean).join(' · ') };
+  }
+  if (name === 'enter_plan_mode') {
+    return { name, label: '规划模式', summary: String(g('reason') || '').slice(0, 80) };
+  }
+  if (name === 'exit_plan_mode') {
+    return { name, label: '输出计划', summary: String(g('plan') || '').replace(/\s+/g, ' ').trim().slice(0, 80) };
   }
   if (name === 'search_web') {
     return { name, label: '搜索', summary: String(g('query') || '').slice(0, 80) };
@@ -611,44 +630,81 @@ function describeToolCall(tc) {
 function extractBgTasksFromEntries(entries) {
   const tasks = new Map();
   let lastToolDesc = '';
+  let lastToolKind = 'command';
+  let lastToolMeta = null;
   for (const s of entries) {
     if (s.type === 'PLANNER_RESPONSE' && Array.isArray(s.tool_calls)) {
       for (const tc of s.tool_calls) {
+        const args = tc.args || tc.arguments || {};
         if (tc.name === 'run_command' || tc.name === 'schedule' || tc.name === 'run_workflow') {
           const d = describeToolCall(tc);
           if (d.summary) lastToolDesc = d.summary;
+          lastToolKind = tc.name === 'schedule' ? 'schedule' : tc.name === 'run_workflow' ? 'workflow' : 'command';
+          if (tc.name === 'schedule') {
+            const durSec = Number(unquoteArg(args.DurationSeconds) || 0);
+            const cond = String(unquoteArg(args.TimerCondition) || '');
+            lastToolMeta = { durSec: Number.isFinite(durSec) && durSec > 0 ? durSec : 0, timerCondition: cond };
+          } else {
+            lastToolMeta = null;
+          }
         }
         if (tc.name === 'manage_task') {
-          const action = String(unquoteArg((tc.args || {}).Action) || '');
-          const tid = String(unquoteArg((tc.args || {}).TaskId) || '');
+          const action = String(unquoteArg(args.Action) || '');
+          const tid = String(unquoteArg(args.TaskId) || '');
           if (action === 'kill' && tid && tasks.has(tid)) {
             tasks.get(tid).status = 'done';
           }
         }
       }
     } else if (s.type === 'GENERIC' && typeof s.content === 'string') {
+      if (/No background tasks are currently running\./i.test(s.content)) {
+        for (const rec of tasks.values()) rec.status = 'done';
+      }
+      const stMatch = s.content.match(/Task:\s*([^\s\n]+)\s*\nStatus:\s*(DONE|FAILED|CANCELED|CANCELLED|KILLED|ERROR)/i);
+      if (stMatch && tasks.has(stMatch[1].trim())) {
+        tasks.get(stMatch[1].trim()).status = 'done';
+      }
       const m = s.content.match(/background task with task id:\s*([^\s\n]+)/i);
       if (m) {
         const taskId = m[1].trim();
         const dm = s.content.match(/Task Description:\s*([^\n]+)/i);
+        const lm = s.content.match(/Task logs are available at:\s*(file:\/\/\/[^\s\n]+)/i);
         const desc = (lastToolDesc || (dm ? dm[1].trim() : taskId)).slice(0, 100);
+        const isSched = lastToolKind === 'schedule' || /timer|cron|schedule/i.test(desc);
+        const createdMs = s.created_at ? Date.parse(s.created_at) : NaN;
+        const expiresAt = isSched && lastToolMeta?.durSec && Number.isFinite(createdMs)
+          ? createdMs + lastToolMeta.durSec * 1000
+          : 0;
         tasks.set(taskId, {
           id: taskId,
           stepIndex: s.step_index,
+          kind: isSched ? 'schedule' : lastToolKind,
           description: desc,
+          logUri: lm ? lm[1].trim() : '',
+          timerCondition: isSched ? (lastToolMeta?.timerCondition || '') : '',
+          expiresAt,
           createdAt: s.created_at || '',
           status: s.status === 'RUNNING' ? 'running' : 'done',
         });
       }
     } else if (s.type === 'SYSTEM_MESSAGE' && typeof s.content === 'string') {
+      const senderMatch = s.content.match(/sender=([^\s\n<>]+)/i);
+      const senderId = senderMatch ? senderMatch[1].trim() : '';
       for (const [tid, rec] of tasks.entries()) {
         if (s.content.includes(`sender=${tid}`) || s.content.includes(`"${tid}"`)) {
           rec.status = 'done';
+        } else if (rec.kind === 'schedule' && rec.timerCondition) {
+          if (rec.timerCondition === 'any' || (senderId && senderId === rec.timerCondition)) {
+            rec.status = 'done';
+          }
         }
       }
     }
   }
-  return [...tasks.values()].filter((t) => t.status === 'running');
+  const now = Date.now();
+  return [...tasks.values()]
+    .filter((t) => t.status === 'running' && (!t.expiresAt || now <= t.expiresAt + 20000))
+    .map(({ timerCondition, ...rest }) => rest);
 }
 
 function summarizeSubagentState(subId, meta) {
@@ -728,22 +784,60 @@ function classifyMediaKind(mimeType = '', ext = '') {
 
 function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia = false) {
   const tail = readTranscriptTail(convId, maxBytes);
-  if (!tail) return { convId, liveStep: null, activeTasks: [], subagents: [], runningSubagentCount: 0, runningTaskCount: 0, planSteps: [], planActive: false, focus: '', ...(includeMedia ? { stepMedia: {} } : {}) };
+  if (!tail) return { convId, liveStep: null, activeTasks: [], subagents: [], runningSubagentCount: 0, runningTaskCount: 0, planSteps: [], planActive: false, planModeActive: false, focus: '', contextStats: null, ...(includeMedia ? { stepMedia: {}, stepTimes: {}, stepThinking: {}, stepErrors: {}, checkpointSteps: [], stepPlans: {}, latestPlan: null, artifactNotes: [] } : {}) };
   const entries = tail.entries;
   const pendingInvokes = [];
   const subMap = new Map();
   const stepMedia = includeMedia ? {} : null;
+  const stepTimes = includeMedia ? {} : null;
+  const thinkingList = includeMedia ? [] : null;
+  const stepErrors = includeMedia ? {} : null;
+  const checkpointSteps = includeMedia ? [] : null;
+  const stepPlansList = includeMedia ? [] : null;
+  const artifactNotesMap = includeMedia ? new Map() : null;
   let lastUserStepIdx = -1;
   let latestPlanSteps = [];
   let planStepIdx = -1;
   let latestFocus = '';
   let focusStepIdx = -1;
+  let planModeActive = false;
+  let contextStats = null;
 
   for (const s of entries) {
-    if (s.type === 'USER_INPUT' && Number.isFinite(s.step_index)) {
-      lastUserStepIdx = Math.max(lastUserStepIdx, s.step_index);
+    const sIdx = Number.isFinite(s.step_index) ? s.step_index : -1;
+    if (s.type === 'USER_INPUT' && sIdx >= 0) {
+      lastUserStepIdx = Math.max(lastUserStepIdx, sIdx);
     }
-    if (includeMedia && Array.isArray(s.media) && s.media.length && Number.isFinite(s.step_index)) {
+    if (includeMedia && sIdx >= 0 && s.type === 'CHECKPOINT') {
+      checkpointSteps.push(sIdx);
+    }
+    if (includeMedia && sIdx >= 0 && s.created_at && (s.type === 'USER_INPUT' || s.type === 'PLANNER_RESPONSE' || s.type === 'ERROR_MESSAGE')) {
+      stepTimes[String(sIdx)] = s.created_at;
+    }
+    if (includeMedia && sIdx >= 0 && (s.type === 'ERROR_MESSAGE' || s.status === 'ERROR')) {
+      const errTxt = String(s.error || s.content || '').trim();
+      if (errTxt) stepErrors[String(sIdx)] = errTxt.slice(0, 420);
+    }
+    if (s.type === 'PLANNER_RESPONSE') {
+      const inTok = Number(s.input_tokens || 0);
+      const cacheTok = Number(s.cache_read_tokens || 0);
+      const outTok = Number(s.output_tokens || 0);
+      if (inTok > 0 || cacheTok > 0) {
+        const ctx = inTok + cacheTok;
+        contextStats = {
+          contextTokens: ctx,
+          inputTokens: inTok,
+          cacheReadTokens: cacheTok,
+          outputTokens: outTok,
+          cacheHitPct: ctx > 0 ? Math.round((cacheTok / ctx) * 100) : 0,
+          model: s.model || '',
+        };
+      }
+      if (includeMedia && sIdx >= 0 && typeof s.thinking === 'string' && s.thinking.trim()) {
+        thinkingList.push([String(sIdx), s.thinking.trim().slice(0, 2800)]);
+      }
+    }
+    if (includeMedia && Array.isArray(s.media) && s.media.length && sIdx >= 0) {
       const items = [];
       for (const m of s.media) {
         if (!m || typeof m.uri !== 'string' || !m.uri.trim()) continue;
@@ -797,6 +891,31 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
           if (f) {
             latestFocus = f.slice(0, 140);
             if (Number.isFinite(s.step_index)) focusStepIdx = s.step_index;
+          }
+        } else if (tc.name === 'enter_plan_mode') {
+          planModeActive = true;
+        } else if (tc.name === 'exit_plan_mode') {
+          planModeActive = false;
+          if (includeMedia && sIdx >= 0) {
+            const ptxt = String(unquoteArg(args.plan) || '').trim();
+            if (ptxt) {
+              const firstLine = (ptxt.split('\n').find((l) => l.trim()) || '执行计划').replace(/^#+\s*/, '').slice(0, 80);
+              stepPlansList.push([String(sIdx), { stepIndex: sIdx, title: firstLine, text: ptxt.slice(0, 12000), createdAt: s.created_at || '' }]);
+            }
+          }
+        } else if (includeMedia && (tc.name === 'write_file' || tc.name === 'edit_file' || tc.name === 'write_to_file') && args.ArtifactMetadata) {
+          const am = unquoteArg(args.ArtifactMetadata);
+          const fp = String(unquoteArg(args.Path || args.TargetFile) || '').trim();
+          if (am && typeof am === 'object' && fp) {
+            artifactNotesMap.set(fp, {
+              path: fp,
+              name: path.basename(fp),
+              summary: String(am.Summary || '').slice(0, 240),
+              userFacing: Boolean(am.UserFacing),
+              requestFeedback: Boolean(am.RequestFeedback),
+              stepIndex: sIdx,
+              inCurrentTurn: false,
+            });
           }
         } else if (tc.name === 'manage_subagents') {
           const action = String(unquoteArg(args.Action) || '');
@@ -883,6 +1002,15 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
   }
 
   const runningSubagentCount = subagents.filter((x) => x.status === 'running').length;
+  const stepThinking = includeMedia ? Object.fromEntries(thinkingList.slice(-24)) : undefined;
+  const stepPlans = includeMedia ? Object.fromEntries(stepPlansList.slice(-6)) : undefined;
+  const latestPlan = includeMedia && stepPlansList.length ? stepPlansList[stepPlansList.length - 1][1] : null;
+  const artifactNotes = includeMedia
+    ? [...artifactNotesMap.values()]
+        .map((a) => ({ ...a, inCurrentTurn: a.stepIndex > lastUserStepIdx }))
+        .slice(-20)
+        .reverse()
+    : undefined;
   return {
     convId,
     updatedAt: tail.updatedAt,
@@ -893,8 +1021,10 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
     runningTaskCount: activeTasks.length,
     planSteps: latestPlanSteps,
     planActive: Boolean(latestPlanSteps.length && (planHasOpen || planInCurrentTurn)),
+    planModeActive,
     focus: focusCurrent,
-    ...(includeMedia ? { stepMedia } : {}),
+    contextStats,
+    ...(includeMedia ? { stepMedia, stepTimes, stepThinking, stepErrors, checkpointSteps, stepPlans, latestPlan, artifactNotes } : {}),
   };
 }
 
@@ -979,7 +1109,7 @@ function readSubagentDetail(subId, tailLimit = 45) {
         });
       }
     } else if (s.type === 'ERROR_MESSAGE') {
-      items.push({ idx: s.step_index, role: 'system', status: s.status, createdAt: s.created_at, text: String(s.content || '').slice(0, 600) });
+      items.push({ idx: s.step_index, role: 'system', status: s.status, createdAt: s.created_at, text: String(s.error || s.content || '').slice(0, 600) });
     }
   }
   return {

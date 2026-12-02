@@ -2482,6 +2482,160 @@
     line-height: 1.62;
     color: var(--ink-2);
   }
+  .msg-time { font-size: 10.6px; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .user-msg-acts .msg-time { margin-left: 0; margin-right: 4px; }
+  .think-det {
+    margin-bottom: 6px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .think-det > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 4.5px 9px;
+    font-size: 11.4px;
+    font-weight: 600;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    user-select: none;
+  }
+  .think-det > summary::-webkit-details-marker { display: none; }
+  .think-body {
+    padding: 6px 10px 8px;
+    border-top: 1px solid var(--hairline);
+    font-size: 12.2px;
+    line-height: 1.56;
+    color: var(--muted);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .cp-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 11px;
+    margin: 4px 0;
+  }
+  .cp-divider::before, .cp-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  #queueBar:empty { display: none; }
+  #queueBar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 6px;
+    padding: 6px 9px;
+    border-radius: 10px;
+    border: 1px solid var(--amber-border);
+    background: var(--amber-soft);
+    color: var(--amber);
+    font-size: 11.8px;
+  }
+  .qbar-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; gap: 6px; }
+  .qbar-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink-2);
+    background: var(--surface);
+    border: 1px solid var(--amber-border);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  .qbar-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ctx-meter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    margin-bottom: 9px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 11.8px;
+    color: var(--ink-2);
+  }
+  #reviewBar:empty { display: none; }
+  #reviewBar { padding: 0 14px 6px; max-width: 788px; margin: 0 auto; width: 100%; }
+  .review-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 11px;
+    border-radius: 12px;
+    border: 1px solid var(--green-border);
+    background: var(--green-soft);
+    color: var(--green);
+    font-size: 12.2px;
+  }
+  .review-card-main { flex: 1; min-width: 0; }
+  .review-card-t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .review-card-s { font-size: 11.2px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .review-acts { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .qbar-x {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+    padding: 0 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .msg-wrap.system.is-err .bubble {
+    background: var(--red-soft);
+    border-color: rgba(188, 69, 78, 0.28);
+    color: var(--red);
+  }
+  .plan-card-det {
+    border-radius: 12px;
+    border: 1px solid var(--green-border);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .plan-card-det > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 7.5px 11px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.2px;
+    color: var(--green);
+    background: var(--green-soft);
+    user-select: none;
+  }
+  .plan-card-det > summary::-webkit-details-marker { display: none; }
+  .plan-card-det > summary .pc-title { font-weight: 700; flex-shrink: 0; }
+  .plan-card-det > summary .pc-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
+  .plan-card-body {
+    padding: 10px 13px 12px;
+    border-top: 1px solid var(--hairline);
+    max-height: 360px;
+    overflow-y: auto;
+    font-size: 13.5px;
+    line-height: 1.62;
+  }
+  .plan-card-foot {
+    padding: 6px 11px 8px;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    justify-content: flex-end;
+    background: var(--bg);
+  }
 
   @media (min-width: 861px) {
     .overlay { align-items: center; padding: 20px; }
@@ -2587,6 +2741,7 @@
       </button>
     </div>
 
+    <div id="reviewBar"></div>
     <div id="approvals"></div>
 
     <div class="dock-outer" id="dockOuter" style="display:none">
@@ -2610,6 +2765,7 @@
           </div>
         </div>
 
+        <div id="queueBar"></div>
         <div id="editBanner" class="edit-banner" style="display:none"></div>
         <div id="tray"></div>
 
@@ -2670,6 +2826,8 @@ const openTools = new Set();
 const renderedApprovals = new Map();
 const lastSentByConv = new Map();
 const stoppedStepByConv = new Map();
+const localQueueByConv = new Map();
+const dismissedReviewArtifacts = new Set();
 let compactProcess = localStorage.getItem('ag_compact_process') !== '0';
 let liveActivityExpanded = false;
 let localCatalog = { slashCommands: [], skills: [], plugins: [], rules: [], mcpServers: [] };
@@ -2817,9 +2975,42 @@ function highlightCode(src) {
   return out;
 }
 
+function fmtTokens(n) {
+  const v = Number(n || 0);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  if (v >= 1000000) return `${(v / 1000000).toFixed(1)}M`;
+  if (v >= 1000) return `${Math.round(v / 1000)}K`;
+  return String(v);
+}
+function fmtClock(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (d.toDateString() === now.toDateString()) return `${hh}:${mm}`;
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hh}:${mm}`;
+}
+
+function taskKindLabel(t) {
+  if (!t) return '后台任务';
+  if (t.kind === 'schedule') return '定时任务';
+  if (t.kind === 'workflow') return '工作流';
+  return '后台任务';
+}
+
 function toolLabel(kind) {
   const k = String(kind || '').toLowerCase();
   if (!k) return '工具';
+  if (k.includes('ask_question')) return '问答确认';
+  if (k.includes('checkpoint')) return '检查点';
+  if (k.includes('update_steps')) return '阶段进度';
+  if (k.includes('update_focus')) return '当前聚焦';
+  if (k.includes('enter_plan_mode')) return '规划模式';
+  if (k.includes('exit_plan_mode')) return '输出计划';
+  if (k.includes('schedule')) return '定时任务';
+  if (k.includes('code_action')) return '改代码';
   if (k.includes('view') || k.includes('read_file')) return '读文件';
   if (k.includes('write')) return '写文件';
   if (k.includes('edit') || k.includes('replace')) return '改代码';
@@ -3366,12 +3557,13 @@ function renderLiveActivity(q) {
   }
   for (const t of liveTasks) {
     const parentTitle = convTitleOf(t.parentId);
+    const kindLbl = taskKindLabel(t);
     allRows.push({
       dotStyle: 'background:var(--amber)',
       title: t.description || t.id,
-      tag: '后台任务',
+      tag: kindLbl,
       tagClass: ' task',
-      sub: parentTitle || '后台命令运行中',
+      sub: parentTitle || `${kindLbl}运行中`,
       onClick: () => { if (t.parentId) openConv(t.parentId); },
     });
   }
@@ -3662,6 +3854,184 @@ function scheduleNextRefresh() {
   }, delayMs);
 }
 
+function loadLocalQueues() {
+  const raw = loadCache('ag_local_queue_v1', {});
+  const now = Date.now();
+  localQueueByConv.clear();
+  if (raw && typeof raw === 'object') {
+    for (const [cid, arr] of Object.entries(raw)) {
+      if (!Array.isArray(arr)) continue;
+      const valid = arr.filter(x => x && x.text && now - Number(x.sentAt || 0) < 30 * 60 * 1000);
+      if (valid.length) localQueueByConv.set(cid, valid);
+    }
+  }
+}
+function saveLocalQueues() {
+  const obj = {};
+  for (const [cid, arr] of localQueueByConv.entries()) {
+    if (arr && arr.length) obj[cid] = arr.slice(-10);
+  }
+  saveCache('ag_local_queue_v1', obj);
+}
+loadLocalQueues();
+
+function pushLocalQueue(convId, text, baseStepCount) {
+  const list = localQueueByConv.get(convId) || [];
+  list.push({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text: String(text || '').trim(),
+    sentAt: Date.now(),
+    baseStepCount: Number(baseStepCount || 0),
+  });
+  localQueueByConv.set(convId, list.slice(-10));
+  saveLocalQueues();
+}
+
+function getTrailingQueuedSteps(d) {
+  if (!d || !(d.status || '').includes('RUNNING')) return [];
+  const steps = d.steps || [];
+  const res = [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i];
+    if (s.role === 'user') {
+      if (s.queued) res.unshift(s);
+    } else if (s.role === 'agent' || s.role === 'tool') {
+      break;
+    }
+  }
+  return res;
+}
+
+function renderQueueBar(convId = current, d = convData) {
+  const box = $('#queueBar');
+  if (!box) return 0;
+  if (!convId) { box.innerHTML = ''; return 0; }
+  const run = Boolean(d && (d.status || '').includes('RUNNING'));
+  const steps = d?.steps || [];
+  const serverQueued = getTrailingQueuedSteps(d);
+  const now = Date.now();
+
+  // Reconcile local queued items against materialized steps & idle state
+  const localRaw = localQueueByConv.get(convId) || [];
+  let changed = false;
+  const recentUsers = steps.slice(-14).filter(s => s.role === 'user');
+  const localAlive = localRaw.filter(q => {
+    if (now - Number(q.sentAt || 0) > 30 * 60 * 1000) { changed = true; return false; }
+    if (d && !run && now - Number(q.sentAt || 0) > 5000) { changed = true; return false; }
+    const norm = String(q.text || '').trim();
+    const materialized = recentUsers.some(s =>
+      s.idx >= Math.max(0, Number(q.baseStepCount || 0) - 1) &&
+      String(s.text || '').trim() === norm
+    );
+    if (materialized) { changed = true; return false; }
+    return true;
+  });
+  if (changed) {
+    if (localAlive.length) localQueueByConv.set(convId, localAlive);
+    else localQueueByConv.delete(convId);
+    saveLocalQueues();
+  }
+
+  const combined = [];
+  const seen = new Set();
+  for (const s of serverQueued) {
+    const t = String(s.text || '').trim() || '[附件消息]';
+    seen.add(t);
+    combined.push({ text: t, localId: '' });
+  }
+  for (const q of localAlive) {
+    if (!seen.has(q.text)) {
+      seen.add(q.text);
+      combined.push({ text: q.text, localId: q.id });
+    }
+  }
+
+  if (!combined.length) {
+    box.innerHTML = '';
+    return 0;
+  }
+
+  box.innerHTML =
+    `<div class="qbar-head"><span>⏳ 排队等待发送（${combined.length} 条）</span><span style="font-weight:500;font-size:11px;opacity:.85">当前回合结束后自动执行</span></div>` +
+    combined.map((it, i) => `
+      <div class="qbar-item">
+        <span style="font-family:var(--mono);font-size:10.8px;color:var(--amber);font-weight:700">#${i + 1}</span>
+        <span class="qbar-txt" title="${esc(it.text)}">${esc(it.text)}</span>
+        ${it.localId ? `<button type="button" class="qbar-x" data-qrm="${esc(it.localId)}" title="从排队提示中隐藏" aria-label="隐藏">×</button>` : ''}
+      </div>
+    `).join('');
+
+  box.querySelectorAll('[data-qrm]').forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.qrm;
+      const cur = (localQueueByConv.get(convId) || []).filter(x => x.id !== id);
+      if (cur.length) localQueueByConv.set(convId, cur);
+      else localQueueByConv.delete(convId);
+      saveLocalQueues();
+      renderQueueBar(convId, d);
+    };
+  });
+  return combined.length;
+}
+
+function openPlanSheet(plan) {
+  if (!plan || !plan.text) return;
+  openSheet(`
+    <h2><span>执行计划</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="file-sheet-actions">
+      <button type="button" class="abtn ok2" id="planCopyBtn">复制计划全文</button>
+      ${plan.createdAt ? `<span class="appr-desc" style="align-self:center">${esc(fmtClock(plan.createdAt))}</span>` : ''}
+    </div>
+    <div class="file-md-box md">${md(plan.text)}</div>
+  `);
+  $('#planCopyBtn').onclick = () => copyText(plan.text).then(() => toast('计划已复制'));
+}
+
+function renderReviewBar(act) {
+  const bar = $('#reviewBar');
+  if (!bar) return;
+  const notes = Array.isArray(act?.artifactNotes) ? act.artifactNotes : [];
+  const pending = notes.filter(a => a.requestFeedback && a.inCurrentTurn && !dismissedReviewArtifacts.has(`${a.path}:${a.stepIndex}`));
+  if (!pending.length) {
+    bar.innerHTML = '';
+    bar.dataset.sig = '';
+    return;
+  }
+  const a = pending[0];
+  const key = `${a.path}:${a.stepIndex}`;
+  const sig = `${key}|${a.summary}`;
+  if (bar.dataset.sig === sig) return;
+  bar.dataset.sig = sig;
+  bar.innerHTML = `
+    <div class="review-card">
+      <div class="review-card-main">
+        <div class="review-card-t">产物待审阅 · ${esc(a.name)}</div>
+        ${a.summary ? `<div class="review-card-s">${esc(a.summary)}</div>` : ''}
+      </div>
+      <div class="review-acts">
+        <button type="button" class="aux-act" id="revViewBtn">查看</button>
+        <button type="button" class="aux-act" id="revGoBtn">批准继续</button>
+        <button type="button" class="qbar-x" id="revCloseBtn" title="收起" aria-label="收起">×</button>
+      </div>
+    </div>`;
+  $('#revViewBtn').onclick = () => openFileSheet(a.path, a.name);
+  $('#revCloseBtn').onclick = () => { dismissedReviewArtifacts.add(key); renderReviewBar(act); };
+  $('#revGoBtn').onclick = async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      await post(`/api/conversations/${current}/message`, { text: '批准，继续执行', model: selModel || undefined });
+      dismissedReviewArtifacts.add(key);
+      renderReviewBar(act);
+      toast('已批准并继续执行');
+      refresh();
+    } catch (err) {
+      toast('发送失败：' + err.message);
+      btn.disabled = false;
+    }
+  };
+}
+
 function closeChatMobile() {
   $('#app').classList.remove('in-chat');
   try { sessionStorage.removeItem('ag_active_conv'); } catch {}
@@ -3669,7 +4039,9 @@ function closeChatMobile() {
     current = null;
     convActivity = null;
     $('#chatActivity').innerHTML = '';
-  if ($('#planBar')) $('#planBar').innerHTML = '';
+    if ($('#planBar')) { $('#planBar').innerHTML = ''; $('#planBar').dataset.sig = ''; }
+    if ($('#reviewBar')) { $('#reviewBar').innerHTML = ''; $('#reviewBar').dataset.sig = ''; }
+    if ($('#queueBar')) $('#queueBar').innerHTML = '';
     stopChatPolling();
     if (location.hash) history.replaceState(null, '', location.pathname);
     fetchList(true);
@@ -3680,7 +4052,9 @@ async function openConv(id) {
   current = id;
   convActivity = null;
   $('#chatActivity').innerHTML = '';
-  if ($('#planBar')) $('#planBar').innerHTML = '';
+  if ($('#planBar')) { $('#planBar').innerHTML = ''; $('#planBar').dataset.sig = ''; }
+  if ($('#reviewBar')) { $('#reviewBar').innerHTML = ''; $('#reviewBar').dataset.sig = ''; }
+  if ($('#queueBar')) $('#queueBar').innerHTML = '';
   try { sessionStorage.setItem('ag_active_conv', id); } catch {}
   msgWindow = 80;
   pendingAtts = [];
@@ -3716,6 +4090,7 @@ async function openConv(id) {
   }
 
   $('#msgs').innerHTML = '<div class="empty-art-wrap"><p>正在铺开会话纸页…</p></div>';
+  renderQueueBar(id, null);
   stopChatPolling();
   await refresh();
   scheduleNextRefresh();
@@ -3732,10 +4107,13 @@ function renderChatActivity(act) {
   } else {
     const frag = document.createDocumentFragment();
     for (const t of tasks.slice(0, 4)) {
-      const el = document.createElement('span');
+      const kindLbl = taskKindLabel(t);
+      const el = document.createElement(t.logUri ? 'button' : 'span');
+      if (t.logUri) el.type = 'button';
       el.className = 'act-chip task';
-      el.title = t.description || t.id;
-      el.innerHTML = `<span class="achip-dot"></span><span class="achip-txt">${esc(t.description || t.id)}</span><span class="achip-st">运行中</span>`;
+      el.title = `${kindLbl}：${t.description || t.id}${t.logUri ? '（点击查看日志）' : ''}`;
+      el.innerHTML = `<span class="achip-dot"></span><span class="achip-txt">${esc(t.description || t.id)}</span><span class="achip-st">${esc(kindLbl)}</span>`;
+      if (t.logUri) el.onclick = () => openFileSheet(t.logUri, t.description || t.id);
       frag.appendChild(el);
     }
     for (const s of runSubs.slice(0, 6)) {
@@ -3751,18 +4129,19 @@ function renderChatActivity(act) {
     bar.appendChild(frag);
   }
 
-  // Render collapsible Live Task Checklist (update_steps) / Focus bar when active
+  // Render collapsible Live Task Checklist (update_steps) / Plan Mode / Focus bar when active
   const pBar = $('#planBar');
   if (!pBar) return;
   const steps = Array.isArray(act?.planSteps) ? act.planSteps : [];
   const focusTxt = String(act?.focus || '').trim();
+  const planMode = Boolean(act?.planModeActive);
   const isRun = (convData?.status || '').includes('RUNNING');
   const hasOpen = steps.some(x => x.status === 'in_progress' || x.status === 'pending');
 
   if (steps.length && (hasOpen || (act?.planActive && isRun))) {
     const doneCnt = steps.filter(x => x.status === 'done').length;
     const cur = steps.find(x => x.status === 'in_progress') || steps.find(x => x.status === 'pending') || steps[steps.length - 1];
-    const sig = `${doneCnt}/${steps.length}|${focusTxt}|${steps.map(x => x.status + ':' + x.title).join(';')}`;
+    const sig = `${doneCnt}/${steps.length}|${planMode ? 1 : 0}|${focusTxt}|${steps.map(x => x.status + ':' + x.title).join(';')}`;
     if (pBar.dataset.sig === sig) return;
     const wasOpen = Boolean(pBar.querySelector('details')?.open);
     pBar.dataset.sig = sig;
@@ -3771,7 +4150,7 @@ function renderChatActivity(act) {
       <details class="plan-det"${wasOpen ? ' open' : ''}>
         <summary>
           <span class="plan-cnt">${doneCnt}/${steps.length}</span>
-          <span>阶段进度</span>
+          <span>${planMode ? '规划模式' : '阶段进度'}</span>
           <span class="plan-cur">${esc(cur?.title || focusTxt || '')}</span>
           ${ICONS.chev}
         </summary>
@@ -3780,14 +4159,15 @@ function renderChatActivity(act) {
           ${focusTxt ? `<div class="plan-row" style="margin-top:2px;font-size:11.4px;color:var(--muted)"><span class="plan-mark">›</span><span>当前聚焦：${esc(focusTxt)}</span></div>` : ''}
         </div>
       </details>`;
-  } else if (isRun && focusTxt) {
-    const sig = `focus:${focusTxt}`;
+  } else if (planMode || (isRun && focusTxt)) {
+    const labelTxt = planMode ? (focusTxt ? `规划模式 · ${focusTxt}` : '正在规划模式中（制定执行计划）') : focusTxt;
+    const sig = `focus:${planMode ? 1 : 0}:${labelTxt}`;
     if (pBar.dataset.sig === sig) return;
     pBar.dataset.sig = sig;
     pBar.innerHTML = `
       <div class="plan-det" style="padding:6px 10px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--green)">
         <span class="live-dot"></span>
-        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(focusTxt)}</span>
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(labelTxt)}</span>
       </div>`;
   } else if (pBar.innerHTML) {
     pBar.dataset.sig = '';
@@ -3814,6 +4194,7 @@ async function refresh() {
     const run = (d.status || '').includes('RUNNING');
     const subRun = act?.runningSubagentCount || 0;
     const taskRun = act?.runningTaskCount || 0;
+    const queuedCount = renderQueueBar(targetId, d);
     const st = $('#status'), stTxt = $('#statusTxt');
     st.style.display = '';
     if (d.waiting?.length) {
@@ -3821,7 +4202,10 @@ async function refresh() {
       stTxt.textContent = `待审批 ${d.waiting.length}`;
     } else if (run) {
       st.className = 'pill-status RUNNING';
-      stTxt.textContent = subRun > 0 ? `运行中 · 子代理 ${subRun}` : '运行中';
+      const extras = [];
+      if (subRun > 0) extras.push(`子代理 ${subRun}`);
+      if (queuedCount > 0) extras.push(`排队 ${queuedCount}`);
+      stTxt.textContent = extras.length ? `运行中 · ${extras.join(' · ')}` : '运行中';
     } else if (subRun > 0) {
       st.className = 'pill-status RUNNING';
       stTxt.textContent = `子代理 ${subRun} 运行中`;
@@ -3853,9 +4237,11 @@ async function refresh() {
 
     const metaItem = allConversations.find(x => x.id === targetId);
     const projName = metaItem?.projectName || '';
-    $('#chatSub').textContent = `${projName ? projName + ' · ' : ''}共 ${d.totalSteps} 步`;
+    const ctxTxt = act?.contextStats?.contextTokens ? ` · 上下文 ${fmtTokens(act.contextStats.contextTokens)}` : '';
+    $('#chatSub').textContent = `${projName ? projName + ' · ' : ''}共 ${d.totalSteps} 步${ctxTxt}`;
 
     renderChatActivity(act);
+    renderReviewBar(act);
     reconcileMsgs(d);
     reconcileApprovals(d.waiting || []);
   } catch {
@@ -3877,8 +4263,26 @@ $('#status').onclick = () => {
 };
 
 /* ---------- Surgical Per-Node DOM Reconciliation (Preserves Selection Even While Streaming!) ---------- */
+function getStepTime(stepIdx) {
+  return String(convActivity?.stepTimes?.[String(stepIdx)] || '');
+}
+function getStepThinking(stepIdx) {
+  return String(convActivity?.stepThinking?.[String(stepIdx)] || '').trim();
+}
+function getStepError(stepIdx) {
+  return String(convActivity?.stepErrors?.[String(stepIdx)] || '').trim();
+}
+function getStepPlan(stepIdx) {
+  return convActivity?.stepPlans?.[String(stepIdx)] || null;
+}
+function isCheckpointStep(s) {
+  if (String(s.kind || s.type || '').toUpperCase() === 'CHECKPOINT') return true;
+  return Array.isArray(convActivity?.checkpointSteps) && convActivity.checkpointSteps.includes(s.idx);
+}
+
 function isInternalSystemStep(s) {
   if (s.role !== 'system') return false;
+  if (getStepError(s.idx)) return false;
   const txt = String(s.text || '').trim();
   if (!txt) return true;
   if (/ERROR|FAIL/i.test(s.status || '') && txt.length < 240) return false;
@@ -3918,19 +4322,39 @@ function groupSteps(steps) {
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
     if (s.role === 'user') seenAgentInTurn = false;
+    if (isCheckpointStep(s)) {
+      out.push({ type: 'checkpoint', key: `cp-${s.idx}`, step: s });
+      continue;
+    }
+    const errTxt = getStepError(s.idx);
+    const stepPlan = getStepPlan(s.idx);
+    if (errTxt && (s.role === 'system' || /ERROR/i.test(String(s.kind || s.status || '')))) {
+      out.push({
+        type: 'msg',
+        key: `m-${s.idx}`,
+        step: { ...s, role: 'system', _isErr: true, text: s.text || errTxt },
+        hideByline: true,
+        isMilestone: false,
+      });
+      continue;
+    }
     if (s.role === 'tool') {
       pushToGroup(s);
+      if (stepPlan) out.push({ type: 'plan', key: `pl-${s.idx}`, plan: stepPlan });
     } else if (isInternalSystemStep(s)) {
       pushToGroup({ ...s, _procKind: 'sys' });
     } else {
       // ALWAYS keep every real agent message visible (including intermediate 阶段性结果 / milestone updates!)
       const active = (s.status || '').includes('GENERATING') || (s.status || '').includes('RUNNING');
       const hasMedia = Boolean(convActivity?.stepMedia?.[s.idx]?.length);
-      if (!active && !s.text && !(s.attachments && s.attachments.length) && !hasMedia) continue;
-      const isMilestone = isMilestoneAgentUpdate(steps, i);
-      const hideByline = s.role === 'agent' && (seenAgentInTurn || isMilestone);
-      if (s.role === 'agent' && !isMilestone) seenAgentInTurn = true;
-      out.push({ type: 'msg', key: `m-${s.idx}`, step: s, hideByline, isMilestone });
+      const hasContent = Boolean(active || s.text || (s.attachments && s.attachments.length) || hasMedia);
+      if (hasContent) {
+        const isMilestone = isMilestoneAgentUpdate(steps, i);
+        const hideByline = s.role === 'agent' && (seenAgentInTurn || isMilestone);
+        if (s.role === 'agent' && !isMilestone) seenAgentInTurn = true;
+        out.push({ type: 'msg', key: `m-${s.idx}`, step: s, hideByline, isMilestone });
+      }
+      if (stepPlan) out.push({ type: 'plan', key: `pl-${s.idx}`, plan: stepPlan });
     }
   }
   return out;
@@ -3962,6 +4386,12 @@ function isTurnStopped(userStepIdx) {
 }
 
 function nodeSig(node) {
+  if (node.type === 'checkpoint') {
+    return `cp:${node.step.idx}:${getStepTime(node.step.idx)}`;
+  }
+  if (node.type === 'plan') {
+    return `pl:${node.plan.stepIndex}:${node.plan.title}:${(node.plan.text || '').length}`;
+  }
   if (node.type === 'toolGroup') {
     const exp = expandedToolGroups.has(node.key) ? 1 : 0;
     return `c${compactProcess ? 1 : 0}:e${exp}:` + node.items.map(s => {
@@ -3973,7 +4403,47 @@ function nodeSig(node) {
   const s = node.step;
   const sm = getStepMedia(s.idx);
   const stp = s.role === 'user' ? (isTurnStopped(s.idx) ? 1 : 0) : 0;
-  return `${s.idx}:${s.status}:${s.role}:${node.hideByline ? 1 : 0}:${node.isMilestone ? 1 : 0}:${s.model || ''}:${(s.text || '').length}:${(s.text || '').slice(-24)}:${(s.attachments || []).length}:m${sm.length}:s${stp}`;
+  const tm = getStepTime(s.idx);
+  const thLen = s.role === 'agent' ? getStepThinking(s.idx).length : 0;
+  const errLen = s.role === 'system' ? getStepError(s.idx).length : 0;
+  return `${s.idx}:${s.status}:${s.role}:${s.queued ? 1 : 0}:${s._isErr ? 1 : 0}:${node.hideByline ? 1 : 0}:${node.isMilestone ? 1 : 0}:${s.model || ''}:${(s.text || '').length}:${(s.text || '').slice(-24)}:${(s.attachments || []).length}:m${sm.length}:s${stp}:t${tm}:th${thLen}:er${errLen}`;
+}
+
+function buildCheckpointEl(s) {
+  const el = document.createElement('div');
+  el.className = 'cp-divider';
+  const tm = fmtClock(getStepTime(s.idx));
+  el.innerHTML = `<span>检查点 · 上下文已压缩整理${tm ? ' · ' + esc(tm) : ''}</span>`;
+  return el;
+}
+
+function buildPlanCardEl(plan) {
+  const det = document.createElement('details');
+  det.className = 'plan-card-det';
+  const pkey = `pl-${plan.stepIndex}`;
+  if (openGroups.has(pkey)) det.open = true;
+  det.ontoggle = () => {
+    if (det.open) openGroups.add(pkey);
+    else openGroups.delete(pkey);
+  };
+  const tm = fmtClock(plan.createdAt);
+  det.innerHTML = `
+    <summary>
+      <span class="pc-title">📋 执行计划</span>
+      <span class="pc-sub">${esc(plan.title || '')}</span>
+      ${tm ? `<span class="msg-time" style="margin-left:0">${esc(tm)}</span>` : ''}
+      ${ICONS.chev}
+    </summary>
+    <div class="plan-card-body md">${md(plan.text || '')}</div>
+    <div class="plan-card-foot">
+      <button type="button" class="aux-act plan-full-btn">全屏阅读</button>
+    </div>
+  `;
+  det.querySelector('.plan-full-btn').onclick = (e) => {
+    e.preventDefault();
+    openPlanSheet(plan);
+  };
+  return det;
 }
 
 function reconcileMsgs(d) {
@@ -4053,7 +4523,10 @@ function reconcileMsgs(d) {
     if (oldEl && oldEl.dataset.sig === sig) {
       el = oldEl;
     } else {
-      el = node.type === 'toolGroup' ? buildToolGroupEl(node) : buildMsgEl(node.step, node.hideByline, node.isMilestone);
+      if (node.type === 'toolGroup') el = buildToolGroupEl(node);
+      else if (node.type === 'checkpoint') el = buildCheckpointEl(node.step);
+      else if (node.type === 'plan') el = buildPlanCardEl(node.plan);
+      else el = buildMsgEl(node.step, node.hideByline, node.isMilestone);
       el.dataset.key = node.key;
       el.dataset.sig = sig;
       mutated = true;
@@ -4085,18 +4558,21 @@ function reconcileMsgs(d) {
   if (runSubs.length || runTasks.length || (mainRun && !lastAlreadyRunning)) {
     let text = '正在思考与执行…';
     let firstSub = null;
+    let firstTaskLog = null;
     if (runSubs.length) {
       firstSub = runSubs[0];
       text = runSubs.length === 1
         ? `子代理运行中：${firstSub.role}${firstSub.lastAction ? ' · ' + firstSub.lastAction : ''}`
         : `${runSubs.length} 个子代理正在并行运行（${runSubs.map(x => x.role).slice(0, 2).join('、')}）`;
     } else if (runTasks.length) {
-      text = `后台任务运行中：${runTasks[0].description || runTasks[0].id}`;
+      const t0 = runTasks[0];
+      text = `${taskKindLabel(t0)}运行中：${t0.description || t0.id}`;
+      if (t0.logUri) firstTaskLog = t0;
     } else if (convActivity?.liveStep?.active) {
       const ls = convActivity.liveStep;
       text = `正在${ls.label}${ls.summary ? '：' + ls.summary : '…'}`;
     }
-    const barSig = `${text}|${firstSub ? firstSub.id : ''}`;
+    const barSig = `${text}|${firstSub ? firstSub.id : ''}|${firstTaskLog ? firstTaskLog.logUri : ''}`;
     if (!liveBar) {
       liveBar = document.createElement('div');
       liveBar.className = 'live-chat-bar';
@@ -4105,7 +4581,12 @@ function reconcileMsgs(d) {
     }
     if (liveBar.dataset.sig !== barSig) {
       liveBar.dataset.sig = barSig;
-      liveBar.innerHTML = `<span class="live-dot"></span><span class="lcb-txt">${esc(text)}</span>${firstSub ? `<button type="button" data-sub-id="${esc(firstSub.id)}">查看</button>` : ''}`;
+      const actBtn = firstSub
+        ? `<button type="button" data-sub-id="${esc(firstSub.id)}">查看</button>`
+        : firstTaskLog
+          ? `<button type="button" data-file-uri="${esc(firstTaskLog.logUri)}" data-file-label="${esc(firstTaskLog.description || firstTaskLog.id)}">日志</button>`
+          : '';
+      liveBar.innerHTML = `<span class="live-dot"></span><span class="lcb-txt">${esc(text)}</span>${actBtn}`;
     }
     if (inner.lastElementChild !== liveBar) inner.appendChild(liveBar);
   } else if (liveBar) {
@@ -4126,8 +4607,10 @@ function reconcileMsgs(d) {
 
 function buildMsgEl(s, hideByline = false, isMilestone = false) {
   const wrap = document.createElement('div');
-  wrap.className = 'msg-wrap ' + s.role + (isMilestone ? ' milestone' : '');
+  const isErr = Boolean(s._isErr || (s.role === 'system' && (/ERROR|FAIL/i.test(s.status || '') || getStepError(s.idx))));
+  wrap.className = 'msg-wrap ' + s.role + (isMilestone ? ' milestone' : '') + (isErr ? ' is-err' : '');
   const generating = (s.status || '').includes('GENERATING') || (s.status || '').includes('RUNNING');
+  const clockStr = fmtClock(getStepTime(s.idx));
 
   if (s.role === 'agent' && (!hideByline || generating)) {
     const byline = document.createElement('div');
@@ -4136,7 +4619,8 @@ function buildMsgEl(s, hideByline = false, isMilestone = false) {
       `<span class="agent-seal">${ICONS.leaf}</span>` +
       `<span class="agent-name">Antigravity</span>` +
       (s.model ? `<span class="agent-model-tag">${esc(modelLabel(s.model))}</span>` : '') +
-      (generating ? `<span class="sprout-gen">${ICONS.leaf}<span>正在书写…</span></span>` : '');
+      (generating ? `<span class="sprout-gen">${ICONS.leaf}<span>正在书写…</span></span>` : '') +
+      (clockStr ? `<span class="msg-time">${esc(clockStr)}</span>` : '');
     wrap.appendChild(byline);
   }
 
@@ -4177,19 +4661,27 @@ function buildMsgEl(s, hideByline = false, isMilestone = false) {
   } else if (!s.text && generating) {
     bubble.innerHTML = `<div class="appr-desc">正在整理思路与执行步骤…</div>`;
   } else {
-    bubble.innerHTML = '<div class="md">' + md(s.text) + '</div>';
+    const thinkTxt = s.role === 'agent' ? getStepThinking(s.idx) : '';
+    const thinkHtml = thinkTxt
+      ? `<details class="think-det"><summary><span>思考过程</span><span style="font-weight:500;opacity:.75">(${thinkTxt.length} 字)</span></summary><div class="think-body">${esc(thinkTxt)}</div></details>`
+      : '';
+    const displayTxt = s.text || (s.role === 'system' ? getStepError(s.idx) : '');
+    const errHead = isErr ? `<div style="font-weight:700;margin-bottom:3px;font-size:12px">⚠️ 执行异常${clockStr ? ' · ' + esc(clockStr) : ''}</div>` : '';
+    bubble.innerHTML = thinkHtml + errHead + '<div class="md">' + md(displayTxt) + '</div>';
   }
 
   wrap.appendChild(bubble);
 
-  if (s.role === 'user' && (s.text || '').trim()) {
+  if (s.role === 'user' && ((s.text || '').trim() || clockStr)) {
     const stopped = isTurnStopped(s.idx);
+    const hasTxt = Boolean((s.text || '').trim());
     const acts = document.createElement('div');
     acts.className = 'user-msg-acts';
     acts.innerHTML =
+      (clockStr ? `<span class="msg-time">${esc(clockStr)}</span>` : '') +
       (stopped ? '<span class="uact-tag">已停止</span>' : '') +
-      `<button type="button" class="uact-btn${stopped ? ' hi' : ''}" data-reedit-idx="${s.idx}">${ICONS.edit}<span>重新编辑</span></button>` +
-      `<button type="button" class="uact-btn" data-copy-user-idx="${s.idx}">${ICONS.copy}<span>复制</span></button>`;
+      (hasTxt ? `<button type="button" class="uact-btn${stopped ? ' hi' : ''}" data-reedit-idx="${s.idx}">${ICONS.edit}<span>重新编辑</span></button>` : '') +
+      (hasTxt ? `<button type="button" class="uact-btn" data-copy-user-idx="${s.idx}">${ICONS.copy}<span>复制</span></button>` : '');
     wrap.appendChild(acts);
   }
 
@@ -4604,6 +5096,11 @@ async function doSend(strategy) {
       model: selModel || undefined,
       strategy: finalStrategy,
     });
+    if (finalStrategy === 'queue') {
+      pushLocalQueue(current, text || `[${atts.length} 个附件]`, convData?.totalSteps || 0);
+      renderQueueBar(current, convData);
+      toast('已加入排队，当前回合结束后自动发送');
+    }
     lastSentByConv.set(current, sentSnapshot);
     stoppedStepByConv.delete(current);
     $('#input').value = '';
@@ -5348,8 +5845,16 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
   if (!current) return;
   auxCurrentTab = initialTab;
   const subCount = (convActivity?.subagents || []).length;
+  const cs = convActivity?.contextStats;
+  const ctxBarHtml = cs?.contextTokens
+    ? `<div class="ctx-meter">
+         <span>上下文 <b>${esc(fmtTokens(cs.contextTokens))}</b> · 缓存命中 ${cs.cacheHitPct || 0}%${cs.outputTokens ? ` · 输出 ${esc(fmtTokens(cs.outputTokens))}` : ''}</span>
+         <button type="button" class="aux-act" id="auxCompactBtn">/compact</button>
+       </div>`
+    : '';
   openSheet(`
     <h2><span>会话工作台</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    ${ctxBarHtml}
     <div class="aux-tabs" id="auxTabs">
       <button type="button" class="aux-tab${auxCurrentTab === 'artifacts' ? ' active' : ''}" data-tab="artifacts">产物</button>
       <button type="button" class="aux-tab${auxCurrentTab === 'diff' ? ' active' : ''}" data-tab="diff">变更</button>
@@ -5358,6 +5863,18 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
     </div>
     <div id="auxBody" class="aux-body"><div class="appr-desc">加载中…</div></div>
   `);
+
+  const compactBtn = $('#auxCompactBtn');
+  if (compactBtn) {
+    compactBtn.onclick = () => {
+      closeSheet();
+      const inp = $('#input');
+      inp.value = '/compact ';
+      autoGrow();
+      inp.focus();
+      toast('已填入 /compact，点发送即可压缩上下文');
+    };
+  }
 
   const insertPathToInput = (relPath) => {
     closeSheet();
@@ -5381,22 +5898,42 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
         const d = await api(`/_workspace/artifacts/${current}`);
         if (!$('#auxBody') || auxCurrentTab !== 'artifacts') return;
         const items = d.items || [];
-        if (!items.length) {
-          body.innerHTML = '<div class="appr-desc">该会话暂无独立产物（生成的图片、文档、截图与草稿脚本都会汇总在此）。</div>';
+        const notes = Array.isArray(convActivity?.artifactNotes) ? convActivity.artifactNotes : [];
+        const latestPlan = convActivity?.latestPlan;
+        const planHtml = latestPlan?.text
+          ? `<button type="button" class="aux-item" id="auxLatestPlanBtn">
+               <span class="aux-ico">PLAN</span>
+               <div class="aux-main">
+                 <div class="aux-name">执行计划 · ${esc(latestPlan.title || '查看计划')}</div>
+                 <div class="aux-sub">来自规划模式（exit_plan_mode）${latestPlan.createdAt ? ' · ' + esc(fmtClock(latestPlan.createdAt)) : ''}</div>
+               </div>
+             </button>`
+          : '';
+        if (!items.length && !planHtml) {
+          body.innerHTML = '<div class="appr-desc">该会话暂无独立产物（生成的图片、文档、计划、截图与草稿脚本都会汇总在此）。</div>';
           return;
         }
-        body.innerHTML = items.map(it => `
-          <button type="button" class="aux-item" data-file-uri="${esc(it.path)}" data-file-label="${esc(it.name)}">
-            ${it.kind === 'image'
-              ? `<img class="aux-thumb" src="${esc(it.rawUrl)}" alt="" loading="lazy" decoding="async">`
-              : `<span class="aux-ico">${esc((it.ext || '.file').replace(/^\./, '').slice(0, 4).toUpperCase() || 'FILE')}</span>`
-            }
-            <div class="aux-main">
-              <div class="aux-name">${esc(it.name)}</div>
-              <div class="aux-sub">${esc(it.group)} · ${fmtSize(it.size)} · ${esc(relTime(it.updatedAt))}</div>
-            </div>
-          </button>
-        `).join('');
+        const findNote = (it) => notes.find(n => n.path === it.path || n.name === it.name);
+        body.innerHTML = planHtml + items.map(it => {
+          const note = findNote(it);
+          const badge = note?.requestFeedback && note?.inCurrentTurn ? ' · 待审阅' : '';
+          const subLine = note?.summary
+            ? `${note.summary}`
+            : `${it.group} · ${fmtSize(it.size)} · ${relTime(it.updatedAt)}`;
+          return `
+            <button type="button" class="aux-item" data-file-uri="${esc(it.path)}" data-file-label="${esc(it.name)}">
+              ${it.kind === 'image'
+                ? `<img class="aux-thumb" src="${esc(it.rawUrl)}" alt="" loading="lazy" decoding="async">`
+                : `<span class="aux-ico">${esc((it.ext || '.file').replace(/^\./, '').slice(0, 4).toUpperCase() || 'FILE')}</span>`
+              }
+              <div class="aux-main">
+                <div class="aux-name">${esc(it.name)}${badge ? `<span style="color:var(--green);font-size:11px;font-weight:700">${badge}</span>` : ''}</div>
+                <div class="aux-sub">${esc(subLine)}</div>
+              </div>
+            </button>`;
+        }).join('');
+        const lpBtn = $('#auxLatestPlanBtn');
+        if (lpBtn && latestPlan) lpBtn.onclick = () => openPlanSheet(latestPlan);
       } catch (err) {
         body.innerHTML = `<div class="appr-desc" style="color:var(--amber)">${esc(err.message)}</div>`;
       }
@@ -5490,15 +6027,19 @@ async function openAuxSheet(initialTab = auxCurrentTab || 'artifacts') {
         return;
       }
       body.innerHTML =
-        tasks.map(t => `
-          <div class="aux-item">
-            <span class="aux-ico dir">TASK</span>
+        tasks.map(t => {
+          const kLbl = taskKindLabel(t);
+          const tag = t.kind === 'schedule' ? 'CRON' : t.kind === 'workflow' ? 'FLOW' : 'TASK';
+          const innerHtml = `
+            <span class="aux-ico dir">${tag}</span>
             <div class="aux-main">
               <div class="aux-name">${esc(t.description || t.id)}</div>
-              <div class="aux-sub">后台任务运行中</div>
-            </div>
-          </div>
-        `).join('') +
+              <div class="aux-sub">${esc(kLbl)}运行中${t.logUri ? ' · 点击查看日志' : ''}</div>
+            </div>`;
+          return t.logUri
+            ? `<button type="button" class="aux-item" data-file-uri="${esc(t.logUri)}" data-file-label="${esc(t.description || t.id)}">${innerHtml}</button>`
+            : `<div class="aux-item">${innerHtml}</div>`;
+        }).join('') +
         subs.map(s => `
           <button type="button" class="aux-item" data-sub-id="${esc(s.id)}">
             <span class="aux-ico">${s.status === 'running' ? 'RUN' : 'SUB'}</span>
