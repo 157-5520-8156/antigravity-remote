@@ -2923,6 +2923,7 @@ let msgWindow = 80;
 let convData = null;
 let allConversations = [];
 let models = [];
+let lastModelsFetchAt = 0;
 let projects = [];
 let pendingAtts = [];
 let selModel = '';
@@ -2945,6 +2946,7 @@ const lastSentByConv = new Map();
 const stoppedStepByConv = new Map();
 const localQueueByConv = new Map();
 const dismissedReviewArtifacts = new Set();
+const pinnedModelByConv = new Map();
 let customDirByConv = {};
 let pendingDirPrefixByConv = {};
 let compactProcess = localStorage.getItem('ag_compact_process') !== '0';
@@ -3553,8 +3555,13 @@ async function loadRefs() {
     api('/_catalog/meta'),
   ]);
   if (mRes.status === 'fulfilled' && Array.isArray(mRes.value.models)) {
+    const prevJson = JSON.stringify(models);
     models = mRes.value.models;
+    lastModelsFetchAt = Date.now();
     saveCache('ag_cache_models', models);
+    if (JSON.stringify(models) !== prevJson && $('#modelTxt')) {
+      $('#modelTxt').textContent = modelLabel(selModel);
+    }
   }
   if (pRes.status === 'fulfilled' && Array.isArray(pRes.value.projects)) {
     projects = pRes.value.projects;
@@ -3993,6 +4000,46 @@ function saveLocalQueues() {
   saveCache('ag_local_queue_v1', obj);
 }
 loadLocalQueues();
+const PIN_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
+try {
+  const rawPins = loadCache('ag_pinned_models_v1', null) || JSON.parse(sessionStorage.getItem('ag_pinned_models_v1') || '{}');
+  const now = Date.now();
+  if (rawPins && typeof rawPins === 'object') {
+    for (const [cid, val] of Object.entries(rawPins)) {
+      if (!val || typeof val.model !== 'string') continue;
+      const ts = Number(val.ts || now);
+      if (now - ts > PIN_MODEL_TTL_MS) continue;
+      pinnedModelByConv.set(cid, {
+        model: val.model,
+        serverModelAtPick: String(val.serverModelAtPick || ''),
+        ts,
+      });
+    }
+  }
+} catch {}
+function savePinnedModels() {
+  try {
+    const entries = [...pinnedModelByConv.entries()]
+      .sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
+      .slice(0, 40);
+    const obj = {};
+    for (const [cid, val] of entries) obj[cid] = val;
+    saveCache('ag_pinned_models_v1', obj);
+  } catch {}
+}
+function setPinnedModel(convId, model, serverModelAtPick = '') {
+  if (!convId) return;
+  pinnedModelByConv.set(convId, {
+    model: String(model || ''),
+    serverModelAtPick: String(serverModelAtPick || ''),
+    ts: Date.now(),
+  });
+  savePinnedModels();
+}
+function clearPinnedModel(convId) {
+  if (!convId) return;
+  if (pinnedModelByConv.delete(convId)) savePinnedModels();
+}
 customDirByConv = loadCache('ag_custom_dirs_v1', {});
 pendingDirPrefixByConv = loadCache('ag_pending_dir_prefix_v1', {});
 function setCustomDirForConv(convId, dirPath) {
@@ -4194,6 +4241,9 @@ async function openConv(id) {
   renderTray();
   hideEditBanner();
   lastStatus = '';
+  const savedPin = pinnedModelByConv.get(id);
+  selModel = savedPin ? savedPin.model : '';
+  $('#modelTxt').textContent = modelLabel(selModel);
   chatConsecErrors = 0;
   lastRenderedOffset = null;
   openGroups.clear();
@@ -4359,7 +4409,28 @@ async function refresh() {
     }
     lastStatus = d.status;
 
-    selModel = d.model || selModel;
+    const pinned = pinnedModelByConv.get(targetId);
+    if (pinned) {
+      if (d.model && pinned.model && d.model === pinned.model) {
+        // Server adopted the user's selected model
+        selModel = d.model;
+        clearPinnedModel(targetId);
+      } else if (pinned.serverModelAtPick && d.model && d.model !== pinned.serverModelAtPick && d.model !== pinned.model) {
+        // Server had a known prior model and switched externally (e.g. from desktop) — sync to it
+        selModel = d.model;
+        clearPinnedModel(targetId);
+      } else {
+        // Learn initial baseline server model if it wasn't known at pick time (e.g. new chat or pre-poll pick)
+        if (!pinned.serverModelAtPick && d.model && d.model !== pinned.model) {
+          pinned.serverModelAtPick = d.model;
+          savePinnedModels();
+        }
+        // Preserve the user's manual selection across background polls
+        selModel = pinned.model;
+      }
+    } else {
+      selModel = d.model || '';
+    }
     $('#modelTxt').textContent = modelLabel(selModel);
 
     $('#stop').style.display = run ? '' : 'none';
@@ -6379,27 +6450,44 @@ $('#convMenu').onclick = () => {
   if (convData) openConvMenu({ id: current, title: convData.title, pinned: convData.pinned, archived: convData.archived });
 };
 
-function openModelSheet() {
+function openModelSheet(skipRefresh = false) {
+  const srvDef = convData?.model ? `（当前会话：${modelLabel(convData.model)}）` : '';
   const rows = models.map(m =>
     `<div class="opt-row ${m.id === selModel ? 'sel' : ''}" data-id="${esc(m.id)}" style="${m.disabled ? 'opacity:.38;pointer-events:none' : ''}">` +
     `<div style="flex:1"><div style="font-weight:600;font-size:14px">${esc(m.label)}</div>${m.supportsImages ? '<div class="sub">支持图片多模态</div>' : ''}</div>` +
     `${m.id === selModel ? ICONS.check : ''}</div>`
   ).join('');
   openSheet(`
-    <h2><span>选择模型</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
-    <div class="opt-row ${!selModel ? 'sel' : ''}" data-id=""><div style="flex:1;font-weight:600;font-size:14px">跟随会话默认</div>${!selModel ? ICONS.check : ''}</div>
+    <h2 data-sheet="model"><span>选择模型</span><button class="close-x" type="button" onclick="closeSheet()">${ICONS.close}</button></h2>
+    <div class="opt-row ${!selModel ? 'sel' : ''}" data-id=""><div style="flex:1"><div style="font-weight:600;font-size:14px">跟随会话默认</div>${srvDef ? `<div class="sub">${esc(srvDef)}</div>` : ''}</div>${!selModel ? ICONS.check : ''}</div>
     ${rows}
   `);
   $('#sheet').querySelectorAll('.opt-row').forEach(r => {
     r.onclick = () => {
       selModel = r.dataset.id;
+      if (current) setPinnedModel(current, selModel, convData?.model || '');
       $('#modelTxt').textContent = modelLabel(selModel);
       closeSheet();
       toast('下次发送将使用：' + modelLabel(selModel));
     };
   });
+  if (!skipRefresh && (!models.length || Date.now() - lastModelsFetchAt > 60000)) {
+    api('/api/models').then(res => {
+      if (!res || !Array.isArray(res.models)) return;
+      const prevJson = JSON.stringify(models);
+      models = res.models;
+      lastModelsFetchAt = Date.now();
+      saveCache('ag_cache_models', models);
+      if (JSON.stringify(models) !== prevJson) {
+        if ($('#modelTxt')) $('#modelTxt').textContent = modelLabel(selModel);
+        if ($('#overlay').classList.contains('show') && $('#sheet [data-sheet="model"]')) {
+          openModelSheet(true);
+        }
+      }
+    }).catch(() => {});
+  }
 }
-$('#modelBtn').onclick = openModelSheet;
+$('#modelBtn').onclick = () => openModelSheet(false);
 
 function mountDirPicker(container, { initialBase = '', onSelect = null } = {}) {
   const state = { current: '', displayPath: '', parent: null, roots: [] };
@@ -6550,6 +6638,23 @@ function openNewSheet() {
   // Pre-select first real project in existing tab while keeping "不绑定项目" easily selectable at top
   if (projects.length && $('#nProj')) $('#nProj').value = projects[0].id;
 
+  // Silently refresh models if stale on long-lived PWA sessions
+  if (!models.length || Date.now() - lastModelsFetchAt > 60000) {
+    api('/api/models').then(res => {
+      if (!res || !Array.isArray(res.models)) return;
+      const prevJson = JSON.stringify(models);
+      models = res.models;
+      lastModelsFetchAt = Date.now();
+      saveCache('ag_cache_models', models);
+      const sel = $('#nModel');
+      if (sel && JSON.stringify(models) !== prevJson) {
+        const curVal = sel.value;
+        sel.innerHTML = `<option value="">推荐默认</option>${models.filter(m => !m.disabled).map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('')}`;
+        if (curVal && [...sel.options].some(o => o.value === curVal)) sel.value = curVal;
+      }
+    }).catch(() => {});
+  }
+
   const ensurePicker = () => {
     if (pickerInst) return;
     pickerInst = mountDirPicker($('#nDirSlot'), {
@@ -6611,6 +6716,9 @@ function openNewSheet() {
         } else {
           throw firstErr;
         }
+      }
+      if (model && d?.id) {
+        setPinnedModel(d.id, model, '');
       }
       if (customPath && d?.id) {
         setCustomDirForConv(d.id, customPath);
