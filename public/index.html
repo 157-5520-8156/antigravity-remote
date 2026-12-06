@@ -2930,6 +2930,7 @@ let selModel = '';
 let filterMode = 'all';
 let searchQuery = '';
 let lastStatus = '';
+let lastEffectiveRunning = false;
 let lastListSignature = '';
 let lastRenderedOffset = null;
 let activityByParent = {};
@@ -4241,6 +4242,7 @@ async function openConv(id) {
   renderTray();
   hideEditBanner();
   lastStatus = '';
+  lastEffectiveRunning = false;
   const savedPin = pinnedModelByConv.get(id);
   selModel = savedPin ? savedPin.model : '';
   $('#modelTxt').textContent = modelLabel(selModel);
@@ -4377,6 +4379,9 @@ async function refresh() {
     const run = (d.status || '').includes('RUNNING');
     const subRun = act?.runningSubagentCount || 0;
     const taskRun = act?.runningTaskCount || 0;
+    const blockingTaskRun = act?.blockingTaskCount ?? (act?.activeTasks ? act.activeTasks.filter(t => !t.isDaemon).length : taskRun);
+    const effectiveRun = run || subRun > 0 || blockingTaskRun > 0 || Boolean(act?.liveStep?.active);
+    const turnComplete = act ? Boolean(act.lastTurnFinal) : true;
     const queuedCount = renderQueueBar(targetId, d);
     const st = $('#status'), stTxt = $('#statusTxt');
     st.style.display = '';
@@ -4400,12 +4405,18 @@ async function refresh() {
       stTxt.textContent = '空闲';
     }
 
-    if (lastStatus && lastStatus.includes('RUNNING') && !run) {
+    const isCanceled = /CANCEL/i.test(d.status || '');
+    if (lastEffectiveRunning && !effectiveRun && !(d.waiting?.length) && !isCanceled && turnComplete) {
       toast('任务已完成');
       if (document.visibilityState !== 'visible' && !thisDevicePushActive && 'Notification' in window && Notification.permission === 'granted') {
         try { new Notification('任务完成', { body: d.title, tag: targetId }); } catch {}
       }
       fetchList();
+      lastEffectiveRunning = false;
+    } else if (isCanceled) {
+      lastEffectiveRunning = false;
+    } else {
+      lastEffectiveRunning = effectiveRun || (lastEffectiveRunning && !turnComplete && !(d.waiting?.length));
     }
     lastStatus = d.status;
 

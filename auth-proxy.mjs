@@ -640,12 +640,13 @@ function extractBgTasksFromEntries(entries) {
           const d = describeToolCall(tc);
           if (d.summary) lastToolDesc = d.summary;
           lastToolKind = tc.name === 'schedule' ? 'schedule' : tc.name === 'run_workflow' ? 'workflow' : 'command';
+          const isDaemon = Boolean(unquoteArg(args.IsDaemon));
           if (tc.name === 'schedule') {
             const durSec = Number(unquoteArg(args.DurationSeconds) || 0);
             const cond = String(unquoteArg(args.TimerCondition) || '');
-            lastToolMeta = { durSec: Number.isFinite(durSec) && durSec > 0 ? durSec : 0, timerCondition: cond };
+            lastToolMeta = { durSec: Number.isFinite(durSec) && durSec > 0 ? durSec : 0, timerCondition: cond, isDaemon };
           } else {
-            lastToolMeta = null;
+            lastToolMeta = { isDaemon };
           }
         }
         if (tc.name === 'manage_task') {
@@ -682,12 +683,16 @@ function extractBgTasksFromEntries(entries) {
           description: desc,
           logUri: lm ? lm[1].trim() : '',
           timerCondition: isSched ? (lastToolMeta?.timerCondition || '') : '',
+          isDaemon: Boolean(lastToolMeta?.isDaemon),
           expiresAt,
           createdAt: s.created_at || '',
           status: s.status === 'RUNNING' ? 'running' : 'done',
         });
       }
     } else if (s.type === 'SYSTEM_MESSAGE' && typeof s.content === 'string') {
+      if (/All your subagents and background tasks have been stopped/i.test(s.content)) {
+        for (const rec of tasks.values()) rec.status = 'done';
+      }
       const senderMatch = s.content.match(/sender=([^\s\n<>]+)/i);
       const senderId = senderMatch ? senderMatch[1].trim() : '';
       for (const [tid, rec] of tasks.entries()) {
@@ -709,10 +714,13 @@ function extractBgTasksFromEntries(entries) {
 
 function summarizeSubagentState(subId, meta) {
   const tail = readTranscriptTail(subId, 96 * 1024);
+  const now = Date.now();
+  const sentOrCreatedMs = Date.parse(meta.lastSentAt || meta.createdAt || '');
+  const recentlyTriggered = Number.isFinite(sentOrCreatedMs) && now - sentOrCreatedMs < 150000;
   if (!tail || !tail.entries.length) {
     return {
       ...meta,
-      status: meta.killed ? 'killed' : (meta.repliedAt ? 'done' : 'idle'),
+      status: meta.killed ? 'killed' : (meta.repliedAt ? 'done' : (recentlyTriggered ? 'running' : 'idle')),
       steps: 0,
       ageSec: null,
       updatedAt: meta.createdAt || '',
@@ -722,10 +730,17 @@ function summarizeSubagentState(subId, meta) {
   }
   const entries = tail.entries;
   const last = entries[entries.length - 1];
-  const ageSec = Math.max(0, Math.round((Date.now() - tail.mtimeMs) / 1000));
+  const ageSec = Math.max(0, Math.round((now - tail.mtimeMs) / 1000));
   const steps = Number.isFinite(last.step_index) ? last.step_index + 1 : entries.length;
   const activeTasks = extractBgTasksFromEntries(entries);
   const activeTask = activeTasks[activeTasks.length - 1] || null;
+  const pendingFollowUp = Boolean(
+    !meta.repliedAt &&
+    meta.lastSentAt &&
+    Number.isFinite(sentOrCreatedMs) &&
+    now - sentOrCreatedMs < 180000 &&
+    sentOrCreatedMs > tail.mtimeMs - 3000
+  );
 
   let lastAction = '';
   for (let i = entries.length - 1; i >= Math.max(0, entries.length - 8); i--) {
@@ -751,6 +766,7 @@ function summarizeSubagentState(subId, meta) {
   if (meta.killed) {
     status = 'killed';
   } else if (
+    pendingFollowUp ||
     last.status === 'RUNNING' ||
     (activeTask && ageSec < 900) ||
     (lastIsToolCall && ageSec < 600) ||
@@ -871,11 +887,30 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
             createdAt: s.created_at || '',
           });
         } else if (tc.name === 'send_message') {
-          const rec = String(unquoteArg(args.Recipient) || '');
-          if (subMap.has(rec)) {
-            const sub = subMap.get(rec);
-            sub.repliedAt = null;
-            sub.killed = false;
+          const rec = String(unquoteArg(args.Recipient) || '').trim();
+          if (UUID_RE.test(rec)) {
+            if (subMap.has(rec)) {
+              const sub = subMap.get(rec);
+              sub.repliedAt = null;
+              sub.killed = false;
+              sub.lastSentAt = s.created_at || '';
+            } else {
+              // Subagent may have been spawned before the 384KB transcript tail
+              subMap.set(rec, {
+                id: rec,
+                parentId: convId,
+                stepIndex: s.step_index,
+                role: 'Subagent',
+                typeName: 'self',
+                model: '',
+                workspace: '',
+                createdAt: s.created_at || '',
+                lastSentAt: s.created_at || '',
+                killed: false,
+                repliedAt: null,
+                lastReply: '',
+              });
+            }
           }
         } else if (tc.name === 'update_steps') {
           const parsed = unquoteArg(args.steps);
@@ -945,12 +980,42 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
           model: inv.model || '',
           workspace: inv.workspace || '',
           createdAt: s.created_at || inv.createdAt || '',
+          lastSentAt: s.created_at || inv.createdAt || '',
           killed: false,
           repliedAt: null,
           lastReply: '',
         });
       }
+    } else if (s.type === 'GENERIC' && typeof s.content === 'string' && s.content.includes('Message sent to "')) {
+      const sm = s.content.match(/Message sent to "([0-9a-f-]{36})"/i);
+      if (sm) {
+        const rec = sm[1];
+        if (subMap.has(rec)) {
+          const sub = subMap.get(rec);
+          sub.repliedAt = null;
+          sub.killed = false;
+          sub.lastSentAt = s.created_at || sub.lastSentAt || '';
+        } else {
+          subMap.set(rec, {
+            id: rec,
+            parentId: convId,
+            stepIndex: s.step_index,
+            role: 'Subagent',
+            typeName: 'self',
+            model: '',
+            workspace: '',
+            createdAt: s.created_at || '',
+            lastSentAt: s.created_at || '',
+            killed: false,
+            repliedAt: null,
+            lastReply: '',
+          });
+        }
+      }
     } else if (s.type === 'SYSTEM_MESSAGE' && typeof s.content === 'string') {
+      if (/All your subagents and background tasks have been stopped/i.test(s.content)) {
+        for (const sub of subMap.values()) sub.killed = true;
+      }
       const sm = s.content.match(/sender=([0-9a-f-]{36})/i);
       if (sm && subMap.has(sm[1])) {
         const sub = subMap.get(sm[1]);
@@ -980,11 +1045,19 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
 
   // Live step for the parent conversation itself
   let liveStep = null;
+  let lastTurnFinal = false;
   if (entries.length) {
     const last = entries[entries.length - 1];
     const ageSec = Math.max(0, Math.round((Date.now() - tail.mtimeMs) / 1000));
     const lastHasTools = last.type === 'PLANNER_RESPONSE' && Array.isArray(last.tool_calls) && last.tool_calls.length > 0;
-    if (last.status === 'RUNNING' || (lastHasTools && ageSec < 120) || ((last.type === 'GENERIC' || last.type === 'USER_INPUT') && ageSec < 30)) {
+    const effectiveLast = (last.type === 'CHECKPOINT' && entries.length >= 2) ? entries[entries.length - 2] : last;
+    lastTurnFinal = Boolean(
+      effectiveLast &&
+      effectiveLast.type === 'PLANNER_RESPONSE' &&
+      effectiveLast.status === 'DONE' &&
+      (!Array.isArray(effectiveLast.tool_calls) || effectiveLast.tool_calls.length === 0)
+    );
+    if (last.status === 'RUNNING' || (lastHasTools && ageSec < 120) || ((last.type === 'GENERIC' || last.type === 'USER_INPUT' || last.type === 'SYSTEM_MESSAGE') && ageSec < 30)) {
       let label = '执行中', summary = '';
       for (let i = entries.length - 1; i >= Math.max(0, entries.length - 4); i--) {
         if (entries[i].type === 'PLANNER_RESPONSE' && Array.isArray(entries[i].tool_calls) && entries[i].tool_calls.length) {
@@ -1019,6 +1092,8 @@ function parseConversationActivity(convId, maxBytes = 512 * 1024, includeMedia =
     subagents: subagents.slice(0, 16),
     runningSubagentCount,
     runningTaskCount: activeTasks.length,
+    blockingTaskCount: activeTasks.filter((t) => !t.isDaemon).length,
+    lastTurnFinal,
     planSteps: latestPlanSteps,
     planActive: Boolean(latestPlanSteps.length && (planHasOpen || planInCurrentTurn)),
     planModeActive,
@@ -1074,7 +1149,7 @@ function getActiveOverview(requestedIds = []) {
     for (const t of info.activeTasks) activeTasks.push({ ...t, parentId: id });
   }
   runningSubagents.sort((a, b) => (a.ageSec ?? 9999) - (b.ageSec ?? 9999));
-  return { byParent, runningSubagents, activeTasks };
+  return { byParent, runningSubagents, activeTasks, childIds: [...childSet] };
 }
 
 function readSubagentDetail(subId, tailLimit = 45) {
@@ -1472,33 +1547,73 @@ function fetchLocalJson(urlPath, timeoutMs = 5000) {
   });
 }
 
-function getLastReplySnippet(convId) {
-  const tail = readTranscriptTail(convId, 64 * 1024);
-  if (!tail || !tail.entries.length) return { snippet: '', canceled: false, stepIndex: -1, isFinal: false };
+function inspectLastTurnState(convId) {
+  const tail = readTranscriptTail(convId, 96 * 1024);
+  if (!tail || !tail.entries.length) {
+    return { hasTranscript: false, isFinalReply: false, snippet: '', canceled: false, stepIndex: -1, ageSec: 9999 };
+  }
   const entries = tail.entries;
   const last = entries[entries.length - 1];
+  const ageSec = Math.max(0, Math.round((Date.now() - tail.mtimeMs) / 1000));
   const canceled = /CANCEL/i.test(String(last?.status || ''));
-  for (let i = entries.length - 1; i >= Math.max(0, entries.length - 6); i--) {
-    const s = entries[i];
-    if (s.type === 'PLANNER_RESPONSE' && s.content && String(s.content).trim()) {
-      const hasTools = Array.isArray(s.tool_calls) && s.tool_calls.length > 0;
-      const clean = String(s.content)
-        .replace(/```[\s\S]*?```/g, '[代码]')
-        .replace(/!\[[^\]]*\]\([^)]+\)/g, '[图片]')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-        .replace(/[#>*`_]+/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      return {
-        snippet: clean.slice(0, 72),
-        canceled,
-        stepIndex: Number.isFinite(s.step_index) ? s.step_index : -1,
-        isFinal: !hasTools && s.status === 'DONE',
-      };
-    }
+
+  // Only treat the turn as truly finished when the VERY LAST step (ignoring optional trailing CHECKPOINT)
+  // is a completed, tool-free PLANNER_RESPONSE. Never match earlier mid-turn text emitted alongside tools.
+  let target = last;
+  if (target && target.type === 'CHECKPOINT' && entries.length >= 2) {
+    target = entries[entries.length - 2];
   }
-  return { snippet: '', canceled, stepIndex: -1, isFinal: false };
+
+  const isFinalReply = Boolean(
+    target &&
+    target.type === 'PLANNER_RESPONSE' &&
+    target.status === 'DONE' &&
+    (!Array.isArray(target.tool_calls) || target.tool_calls.length === 0) &&
+    !canceled
+  );
+
+  if (!isFinalReply) {
+    return {
+      hasTranscript: true,
+      isFinalReply: false,
+      snippet: '',
+      canceled,
+      stepIndex: Number.isFinite(target?.step_index) ? target.step_index : -1,
+      ageSec,
+    };
+  }
+
+  const clean = String(target.content || '')
+    .replace(/```[\s\S]*?```/g, '[代码]')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '[图片]')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[#>*`_]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    hasTranscript: true,
+    isFinalReply: true,
+    snippet: clean.slice(0, 72),
+    canceled: false,
+    stepIndex: Number.isFinite(target.step_index) ? target.step_index : -1,
+    ageSec,
+  };
 }
+
+function countBlockingTasks(act) {
+  if (!act || !Array.isArray(act.activeTasks)) return 0;
+  const now = Date.now();
+  return act.activeTasks.filter((t) => {
+    if (t.isDaemon) return false;
+    const createdMs = t.createdAt ? Date.parse(t.createdAt) : NaN;
+    if (Number.isFinite(createdMs) && now - createdMs > 3 * 3600 * 1000) return false;
+    return true;
+  }).length;
+}
+
+const PUSH_SETTLE_MS = 3500; // Must remain cleanly idle with final reply across 2 consecutive 4s ticks (~4-8s)
+const PUSH_FALLBACK_SETTLE_MS = 7000;
 
 let pushWatcherTimer = null;
 let watchInFlight = false;
@@ -1528,15 +1643,26 @@ async function runPushWatchTick() {
     const list = Array.isArray(data?.conversations) ? data.conversations : [];
     const idsHint = list.slice(0, 20).map((c) => c.id);
     const overview = getActiveOverview(idsHint);
+    const childIdSet = new Set(overview.childIds || []);
+    const now = Date.now();
 
     if (!watcherReady) {
       for (const c of list) {
         const sc = Number(c.stepCount || 0);
+        const curStatus = String(c.status || '');
+        const act = overview.byParent[c.id] || null;
+        const turn = inspectLastTurnState(c.id);
+        const effRun = /RUNNING/i.test(curStatus) || (act?.runningSubagentCount || 0) > 0 || countBlockingTasks(act) > 0 || Boolean(act?.liveStep?.active);
         prevConvState.set(c.id, {
-          status: String(c.status || ''),
+          status: curStatus,
+          effectiveRunning: effRun,
           waiting: Number(c.waiting || 0),
           stepCount: sc,
-          lastNotifiedStep: sc,
+          lastNotifiedApiStepCount: sc,
+          lastNotifiedTranscriptStep: turn.stepIndex,
+          sawActivitySinceNotify: effRun,
+          settledSince: 0,
+          settledStepIndex: -1,
           title: String(c.title || 'Antigravity'),
         });
       }
@@ -1551,56 +1677,162 @@ async function runPushWatchTick() {
     const toSend = [];
     for (const c of list) {
       const id = c.id;
+      if (childIdSet.has(id)) continue; // Subagents are handled strictly via section 4 (opt-in)
+
       const curStatus = String(c.status || '');
       const curWaiting = Number(c.waiting || 0);
       const curSteps = Number(c.stepCount || 0);
       const title = String(c.title || 'Antigravity 对话');
+      const nowRunning = /RUNNING/i.test(curStatus);
+      const nowError = /ERROR|FAIL/i.test(curStatus);
       const prev = prevConvState.get(id);
-      let lastNotifiedStep = prev ? prev.lastNotifiedStep : curSteps;
 
-      if (prev) {
-        const wasRunning = /RUNNING/i.test(prev.status);
-        const nowRunning = /RUNNING/i.test(curStatus);
-        const nowError = /ERROR|FAIL/i.test(curStatus);
+      // Pull full activity for tracked or active conversations so running subagents/bg tasks are never missed
+      let act = overview.byParent[id] || null;
+      const potentialCandidate = Boolean(
+        prev && (prev.effectiveRunning || prev.sawActivitySinceNotify || curSteps > prev.stepCount || nowRunning)
+      );
+      if (!act && potentialCandidate) {
+        act = parseConversationActivity(id);
+      }
 
-        // 1. Approval / AskQuestion needed
-        if (curWaiting > prev.waiting) {
-          if (canPushDedup(`wait:${id}:${curWaiting}`, 10000)) {
-            toSend.push({
-              title: '需要你的确认',
-              body: `${title} · 有 ${curWaiting} 项待审批或提问`,
-              url: `/#${id}`,
-              tag: `wait-${id.slice(0, 8)}`,
-            });
-          }
+      const blockingTaskCount = countBlockingTasks(act);
+      const runningSubagentCount = act?.runningSubagentCount || 0;
+      const effectiveRunning = nowRunning || runningSubagentCount > 0 || blockingTaskCount > 0 || Boolean(act?.liveStep?.active);
+
+      if (!prev) {
+        const turn = inspectLastTurnState(id);
+        prevConvState.set(id, {
+          status: curStatus,
+          effectiveRunning,
+          waiting: curWaiting,
+          stepCount: curSteps,
+          lastNotifiedApiStepCount: curSteps,
+          lastNotifiedTranscriptStep: turn.stepIndex,
+          sawActivitySinceNotify: effectiveRunning,
+          settledSince: 0,
+          settledStepIndex: -1,
+          title,
+        });
+        continue;
+      }
+
+      let lastNotifiedApiStepCount = prev.lastNotifiedApiStepCount;
+      let lastNotifiedTranscriptStep = prev.lastNotifiedTranscriptStep;
+      let sawActivitySinceNotify = prev.sawActivitySinceNotify;
+      let settledSince = prev.settledSince;
+      let settledStepIndex = prev.settledStepIndex;
+
+      // 1. Approval / AskQuestion needed (notify immediately, zero settle delay)
+      if (curWaiting > prev.waiting) {
+        settledSince = 0;
+        settledStepIndex = -1;
+        sawActivitySinceNotify = true;
+        if (canPushDedup(`wait:${id}:${curWaiting}`, 10000)) {
+          toSend.push({
+            title: '需要你的确认',
+            body: `${title} · 有 ${curWaiting} 项待审批或提问`,
+            url: `/#${id}`,
+            tag: `wait-${id.slice(0, 8)}`,
+          });
         }
-        // 2. Main task finished: either RUNNING -> IDLE, OR fast turn completed between two 4s ticks (stepCount advanced while IDLE)
-        else if (!nowRunning && !nowError && curWaiting === 0 && (wasRunning || curSteps > prev.stepCount)) {
-          const info = getLastReplySnippet(id);
-          const hasNewFinalReply = info.stepIndex > lastNotifiedStep && info.isFinal;
-          if (!info.canceled && (wasRunning || hasNewFinalReply) && canPushDedup(`done:${id}:${Math.max(curSteps, info.stepIndex)}`, 12000)) {
-            lastNotifiedStep = Math.max(curSteps, info.stepIndex);
-            toSend.push({
-              title: '任务已完成',
-              body: info.snippet ? `${title}：${info.snippet}` : `${title} 已完成回复`,
-              url: `/#${id}`,
-              tag: `done-${id.slice(0, 8)}`,
-            });
-          }
+      }
+
+      // 2. Error (notify immediately)
+      if (!/ERROR|FAIL/i.test(prev.status) && nowError) {
+        settledSince = 0;
+        settledStepIndex = -1;
+        sawActivitySinceNotify = false;
+        if (canPushDedup(`err:${id}`, 20000)) {
+          toSend.push({
+            title: '任务出现异常',
+            body: title,
+            url: `/#${id}`,
+            tag: `err-${id.slice(0, 8)}`,
+          });
         }
-        // 3. Error
-        if (!/ERROR|FAIL/i.test(prev.status) && nowError) {
-          if (canPushDedup(`err:${id}`, 20000)) {
-            toSend.push({
-              title: '任务出现异常',
-              body: title,
-              url: `/#${id}`,
-              tag: `err-${id.slice(0, 8)}`,
-            });
+      }
+
+      // 3. Track active work & settled turn completion
+      if (effectiveRunning || curWaiting > 0) {
+        sawActivitySinceNotify = true;
+        settledSince = 0;
+        settledStepIndex = -1;
+      } else if (!nowError) {
+        if (curSteps > prev.stepCount) sawActivitySinceNotify = true;
+
+        if (sawActivitySinceNotify) {
+          const turn = inspectLastTurnState(id);
+          if (turn.canceled) {
+            sawActivitySinceNotify = false;
+            settledSince = 0;
+            settledStepIndex = -1;
+            lastNotifiedApiStepCount = Math.max(lastNotifiedApiStepCount, curSteps);
+            if (turn.stepIndex >= 0) lastNotifiedTranscriptStep = Math.max(lastNotifiedTranscriptStep, turn.stepIndex);
+          } else if (turn.hasTranscript) {
+            const ready = turn.isFinalReply && turn.stepIndex > lastNotifiedTranscriptStep;
+            if (!ready) {
+              // Still mid-turn (tool call / tool result / streaming / system wakeup) — do NOT settle
+              settledSince = 0;
+              settledStepIndex = -1;
+            } else {
+              if (!settledSince || settledStepIndex !== turn.stepIndex) {
+                settledSince = now;
+                settledStepIndex = turn.stepIndex;
+              } else if (now - settledSince >= PUSH_SETTLE_MS) {
+                lastNotifiedTranscriptStep = turn.stepIndex;
+                lastNotifiedApiStepCount = Math.max(lastNotifiedApiStepCount, curSteps);
+                sawActivitySinceNotify = false;
+                settledSince = 0;
+                settledStepIndex = -1;
+                if (canPushDedup(`done:${id}:${turn.stepIndex}`, 15000)) {
+                  toSend.push({
+                    title: '任务已完成',
+                    body: turn.snippet ? `${title}：${turn.snippet}` : `${title} 已完成回复`,
+                    url: `/#${id}`,
+                    tag: `done-${id.slice(0, 8)}`,
+                  });
+                }
+              }
+            }
+          } else if (curSteps > lastNotifiedApiStepCount) {
+            // Fallback when transcript.jsonl is absent: require longer settle across ticks
+            if (!settledSince || settledStepIndex !== curSteps) {
+              settledSince = now;
+              settledStepIndex = curSteps;
+            } else if (now - settledSince >= PUSH_FALLBACK_SETTLE_MS) {
+              lastNotifiedApiStepCount = curSteps;
+              sawActivitySinceNotify = false;
+              settledSince = 0;
+              settledStepIndex = -1;
+              if (canPushDedup(`done:${id}:${curSteps}`, 15000)) {
+                toSend.push({
+                  title: '任务已完成',
+                  body: `${title} 已完成回复`,
+                  url: `/#${id}`,
+                  tag: `done-${id.slice(0, 8)}`,
+                });
+              }
+            }
+          } else {
+            settledSince = 0;
+            settledStepIndex = -1;
           }
         }
       }
-      prevConvState.set(id, { status: curStatus, waiting: curWaiting, stepCount: curSteps, lastNotifiedStep, title });
+
+      prevConvState.set(id, {
+        status: curStatus,
+        effectiveRunning,
+        waiting: curWaiting,
+        stepCount: curSteps,
+        lastNotifiedApiStepCount,
+        lastNotifiedTranscriptStep,
+        sawActivitySinceNotify,
+        settledSince,
+        settledStepIndex,
+        title,
+      });
     }
 
     // 4. Subagent transitions (opt-in via Settings -> notifySubagents, default false to avoid spam)
