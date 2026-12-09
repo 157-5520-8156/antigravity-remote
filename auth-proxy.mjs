@@ -566,6 +566,36 @@ function readTranscriptTail(convId, maxBytes = 512 * 1024) {
   return data;
 }
 
+const subagentHeadCache = new Map();
+function isSubagentTranscript(convId) {
+  if (!UUID_RE.test(String(convId || ''))) return false;
+  const cached = subagentHeadCache.get(convId);
+  if (cached !== undefined) return cached;
+  const filePath = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.allocUnsafe(512);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (n <= 0) return false;
+    const head = buf.subarray(0, n).toString('utf8').split('\n')[0].trim();
+    if (!head || head[0] !== '{') return false;
+    // Step 0 metadata ("step_index":0,"source":"SYSTEM","type":"SYSTEM_MESSAGE") appears before "content",
+    // so prefix matching avoids JSON.parse failures on multi-KB subagent initial prompts.
+    const metaPrefix = head.split('"content"')[0];
+    const isSub = /"type"\s*:\s*"SYSTEM_MESSAGE"/.test(metaPrefix);
+    if (subagentHeadCache.size > 400) subagentHeadCache.clear();
+    subagentHeadCache.set(convId, isSub);
+    return isSub;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
 function describeToolCall(tc) {
   const name = String(tc?.name || '');
   const args = tc?.args || tc?.arguments || {};
@@ -632,22 +662,30 @@ function extractBgTasksFromEntries(entries) {
   let lastToolDesc = '';
   let lastToolKind = 'command';
   let lastToolMeta = null;
+  let pendingBgCalls = [];
   for (const s of entries) {
     if (s.type === 'PLANNER_RESPONSE' && Array.isArray(s.tool_calls)) {
+      pendingBgCalls = [];
       for (const tc of s.tool_calls) {
         const args = tc.args || tc.arguments || {};
         if (tc.name === 'run_command' || tc.name === 'schedule' || tc.name === 'run_workflow') {
           const d = describeToolCall(tc);
-          if (d.summary) lastToolDesc = d.summary;
-          lastToolKind = tc.name === 'schedule' ? 'schedule' : tc.name === 'run_workflow' ? 'workflow' : 'command';
+          const desc = d.summary || '';
+          const kind = tc.name === 'schedule' ? 'schedule' : tc.name === 'run_workflow' ? 'workflow' : 'command';
           const isDaemon = Boolean(unquoteArg(args.IsDaemon));
+          let meta;
           if (tc.name === 'schedule') {
             const durSec = Number(unquoteArg(args.DurationSeconds) || 0);
             const cond = String(unquoteArg(args.TimerCondition) || '');
-            lastToolMeta = { durSec: Number.isFinite(durSec) && durSec > 0 ? durSec : 0, timerCondition: cond, isDaemon };
+            meta = { desc, kind, durSec: Number.isFinite(durSec) && durSec > 0 ? durSec : 0, timerCondition: cond, isDaemon };
           } else {
-            lastToolMeta = { isDaemon };
+            const cmdRaw = String(unquoteArg(args.CommandLine) || '').trim();
+            meta = { desc, kind, cmdRaw, durSec: 0, timerCondition: '', isDaemon };
           }
+          if (desc) lastToolDesc = desc;
+          lastToolKind = kind;
+          lastToolMeta = meta;
+          pendingBgCalls.push(meta);
         }
         if (tc.name === 'manage_task') {
           const action = String(unquoteArg(args.Action) || '');
@@ -670,20 +708,35 @@ function extractBgTasksFromEntries(entries) {
         const taskId = m[1].trim();
         const dm = s.content.match(/Task Description:\s*([^\n]+)/i);
         const lm = s.content.match(/Task logs are available at:\s*(file:\/\/\/[^\s\n]+)/i);
-        const desc = (lastToolDesc || (dm ? dm[1].trim() : taskId)).slice(0, 100);
-        const isSched = lastToolKind === 'schedule' || /timer|cron|schedule/i.test(desc);
+        const rawTaskDesc = dm ? dm[1].trim() : '';
+        let matchedCall = null;
+        if (pendingBgCalls.length) {
+          let matchIdx = -1;
+          if (rawTaskDesc) {
+            matchIdx = pendingBgCalls.findIndex((c) =>
+              (c.cmdRaw && (c.cmdRaw.includes(rawTaskDesc.slice(0, 32)) || rawTaskDesc.includes(c.cmdRaw.slice(0, 32)))) ||
+              (c.desc && (c.desc.includes(rawTaskDesc.slice(0, 24)) || rawTaskDesc.includes(c.desc.slice(0, 24))))
+            );
+          }
+          if (matchIdx < 0) matchIdx = 0;
+          matchedCall = pendingBgCalls.splice(matchIdx, 1)[0];
+        }
+        const meta = matchedCall || lastToolMeta;
+        const kind = matchedCall?.kind || lastToolKind;
+        const desc = (matchedCall?.desc || rawTaskDesc || lastToolDesc || taskId).slice(0, 100);
+        const isSched = kind === 'schedule' || /timer|cron|schedule/i.test(desc);
         const createdMs = s.created_at ? Date.parse(s.created_at) : NaN;
-        const expiresAt = isSched && lastToolMeta?.durSec && Number.isFinite(createdMs)
-          ? createdMs + lastToolMeta.durSec * 1000
+        const expiresAt = isSched && meta?.durSec && Number.isFinite(createdMs)
+          ? createdMs + meta.durSec * 1000
           : 0;
         tasks.set(taskId, {
           id: taskId,
           stepIndex: s.step_index,
-          kind: isSched ? 'schedule' : lastToolKind,
+          kind: isSched ? 'schedule' : kind,
           description: desc,
           logUri: lm ? lm[1].trim() : '',
-          timerCondition: isSched ? (lastToolMeta?.timerCondition || '') : '',
-          isDaemon: Boolean(lastToolMeta?.isDaemon),
+          timerCondition: isSched ? (meta?.timerCondition || '') : '',
+          isDaemon: Boolean(meta?.isDaemon),
           expiresAt,
           createdAt: s.created_at || '',
           status: s.status === 'RUNNING' ? 'running' : 'done',
@@ -761,16 +814,18 @@ function summarizeSubagentState(subId, meta) {
 
   const lastIsToolCall = last.type === 'PLANNER_RESPONSE' && Array.isArray(last.tool_calls) && last.tool_calls.length > 0;
   const lastIsFinalReply = last.type === 'PLANNER_RESPONSE' && (!last.tool_calls || last.tool_calls.length === 0) && last.status === 'DONE';
+  const recentUnrepliedHandoff = Boolean(!meta.repliedAt && lastIsFinalReply && ageSec < 30);
 
   let status = 'idle';
   if (meta.killed) {
     status = 'killed';
   } else if (
     pendingFollowUp ||
+    recentUnrepliedHandoff ||
     last.status === 'RUNNING' ||
     (activeTask && ageSec < 900) ||
     (lastIsToolCall && ageSec < 600) ||
-    ((last.type === 'GENERIC' || last.type === 'USER_INPUT' || last.type === 'SYSTEM_MESSAGE') && ageSec < 240)
+    ((last.type === 'GENERIC' || last.type === 'USER_INPUT' || last.type === 'SYSTEM_MESSAGE') && ageSec < (!meta.repliedAt ? 480 : 240))
   ) {
     status = 'running';
   } else if (lastIsFinalReply || meta.repliedAt) {
@@ -1133,7 +1188,7 @@ function getActiveOverview(requestedIds = []) {
   const activeTasks = [];
 
   for (const [id, info] of parsed.entries()) {
-    if (childSet.has(id)) continue; // skip subagents from top-level parent map
+    if (childSet.has(id) || isSubagentTranscript(id)) continue; // skip subagents from top-level parent map
     const runSubs = info.subagents.filter((s) => s.status === 'running');
     if (runSubs.length || info.activeTasks.length || info.subagents.length || info.liveStep) {
       byParent[id] = {
@@ -1517,6 +1572,7 @@ async function sendPushToTargets(targets, payloadObj) {
     pruned,
   };
   savePushState();
+  console.log(`[push] ${nowIso} title=${JSON.stringify(payloadObj.title || '')} tag=${payloadObj.tag || '-'} delivered=${delivered} failed=${failed}`);
   return { ok: delivered > 0, total: results.length, delivered, failed, pruned, results };
 }
 
@@ -1677,7 +1733,7 @@ async function runPushWatchTick() {
     const toSend = [];
     for (const c of list) {
       const id = c.id;
-      if (childIdSet.has(id)) continue; // Subagents are handled strictly via section 4 (opt-in)
+      if (childIdSet.has(id) || isSubagentTranscript(id)) continue; // Subagents ("小会话") are handled strictly via section 4 (opt-in)
 
       const curStatus = String(c.status || '');
       const curWaiting = Number(c.waiting || 0);
